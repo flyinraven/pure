@@ -220,11 +220,69 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     // MARK: - Scooter Controls (F1F1)
 
     func setLocked(_ locked: Bool) {
+        guard canSendControl,
+              let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let dataTX else {
+            appendLog(.sys, channel: "CTRL", summary: "Lock blocked (wait for 0xAB 0x00 & 0x01 sync)", payload: "")
+            return
+        }
+
+        controlResendTask?.cancel()
         optimisticLockValue = locked
-        optimisticLockHoldUntil = Date().addingTimeInterval(1.5)
+        optimisticLockHoldUntil = Date().addingTimeInterval(2.0)
         lastKnownLocked = locked
-        sendControlUpdate(repeatCount: 3, intervalMs: 50) { params in
-            params.isLocked = locked
+        baseParams.isLocked = locked
+        isWritingControl = true
+
+        let baseReg0: UInt16 = telemetry.statusRegister != 0 ? telemetry.statusRegister : 0x0C02
+        let startTran = PureProtocol.makeStartTranPacket()
+        let lockPacket = PureProtocol.makeLockRegisterPacket(currentStatusRegister: baseReg0, locked: locked)
+        let stopTran = PureProtocol.makeStopTranPacket()
+        let keepAlive = PureProtocol.makeKeepAlivePacket()
+
+        controlResendTask = Task { [weak self] in
+            guard let self else { return }
+            let wt = self.preferredDataWriteType(for: dataTX)
+            peripheral.writeValue(startTran, for: dataTX, type: wt)
+            self.appendLog(.tx, channel: "F1F1", summary: "sendTran (enter param mode)", payload: startTran.hexString)
+            try? await Task.sleep(for: .milliseconds(150))
+
+            guard !Task.isCancelled,
+                  let p = self.activePeripheral, p.state == .connected,
+                  let tx = self.dataTX else {
+                self.isWritingControl = false
+                return
+            }
+            let lockWT = self.preferredDataWriteType(for: tx)
+            p.writeValue(lockPacket, for: tx, type: lockWT)
+            self.appendLog(
+                .tx,
+                channel: "F1F1",
+                summary: "Reg0 \(locked ? "LOCK" : "UNLOCK") (\(lockWT == .withoutResponse ? "noRsp" : "withRsp"))",
+                payload: lockPacket.hexString
+            )
+            try? await Task.sleep(for: .milliseconds(250))
+
+            for i in 1...3 {
+                guard !Task.isCancelled,
+                      let p = self.activePeripheral, p.state == .connected,
+                      let tx = self.dataTX else { break }
+                p.writeValue(stopTran, for: tx, type: self.preferredDataWriteType(for: tx))
+                self.appendLog(.tx, channel: "F1F1", summary: "sendStopTran (\(i)/3)", payload: stopTran.hexString)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            for i in 1...3 {
+                guard !Task.isCancelled,
+                      let p = self.activePeripheral, p.state == .connected,
+                      let tx = self.dataTX else { break }
+                p.writeValue(keepAlive, for: tx, type: self.preferredDataWriteType(for: tx))
+                self.appendLog(.tx, channel: "F1F1", summary: "sendKeep (\(i)/3)", payload: keepAlive.hexString)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            self.isWritingControl = false
         }
     }
 
