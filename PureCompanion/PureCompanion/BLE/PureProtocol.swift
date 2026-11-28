@@ -110,8 +110,8 @@ enum PureProtocol {
         if params.cruiseControlOn { bitmask |= (1 << 4) }
         if params.zeroStartEnabled { bitmask |= (1 << 5) }
         if params.imperialUnits { bitmask |= (1 << 6) }
-        // ZYDTech protocol (BleCore.java / HomeFragment.java): bit 7 (lockSw) = 1 means UNLOCKED, 0 means LOCKED.
-        if !params.isLocked { bitmask |= (1 << 7) }
+        // HomeFragment.java L167 / BleCore.java L973: locking passes lockSw = true (bit 7 = 1), unlocking passes false (bit 7 = 0).
+        if params.isLocked { bitmask |= (1 << 7) }
 
         var frame: [UInt8] = [
             PureProtocolConstants.headMonitor,

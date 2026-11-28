@@ -289,11 +289,14 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     }
 
     private func preferredDataWriteType(for characteristic: CBCharacteristic) -> CBCharacteristicWriteType {
-        // ZYD_0335280 DATA_TX (F1F1) can reject or time out .withResponse; prefer .withoutResponse whenever supported.
-        if characteristic.properties.contains(.writeWithoutResponse) {
+        // MyBleManager.java uses WRITE_TYPE_DEFAULT (2 = .withResponse). Fall back to .withoutResponse if .write is absent or errors.
+        if forceDataWriteWithoutResponse && characteristic.properties.contains(.writeWithoutResponse) {
             return .withoutResponse
         }
-        return forceDataWriteWithoutResponse ? .withoutResponse : .withResponse
+        if characteristic.properties.contains(.write) {
+            return .withResponse
+        }
+        return .withoutResponse
     }
 
     private func sendControlUpdate(
