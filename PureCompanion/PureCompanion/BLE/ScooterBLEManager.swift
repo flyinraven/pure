@@ -1,0 +1,681 @@
+import Foundation
+import CoreBluetooth
+import Combine
+
+struct DiscoveredScooter: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let rssi: Int
+    let peripheral: CBPeripheral
+
+    static func == (lhs: DiscoveredScooter, rhs: DiscoveredScooter) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.rssi == rhs.rssi
+    }
+}
+
+@MainActor
+final class ScooterBLEManager: NSObject, ObservableObject {
+    @Published private(set) var bluetoothState: CBManagerState = .unknown
+    @Published private(set) var connectionPhase: ConnectionPhase = .disconnected
+    @Published private(set) var discoveredDevices: [DiscoveredScooter] = []
+    @Published private(set) var connectedDeviceName: String?
+    @Published private(set) var connectedDeviceID: UUID?
+    @Published private(set) var firmwareRevision: String?
+    @Published private(set) var telemetry = ScooterTelemetry()
+    @Published private(set) var baseParams = ScooterBaseParams()
+    @Published private(set) var hasMonitorData1 = false
+    @Published private(set) var hasMonitorData2 = false
+    @Published private(set) var packetLog: [BLEPacketLogEntry] = []
+    @Published private(set) var isChangingPIN = false
+
+    @Published var needsPINPrompt = false
+    @Published var pinPromptMessage: String?
+
+    var onRSSIReading: ((Int) -> Void)?
+    var onTelemetryUpdate: ((ScooterTelemetry, ScooterBaseParams) -> Void)?
+    var onLockStateChanged: ((Bool, Bool) -> Void)? // (isLocked, wasAutomaticOrUser)
+    var onPINChangeResult: ((Result<Void, Error>) -> Void)?
+
+    private let restoreIdentifier = "com.purecompanion.central"
+    private let savedUUIDKey = "pure.savedPeripheralUUID"
+    private let savedNameKey = "pure.savedPeripheralName"
+
+    private var centralManager: CBCentralManager!
+    private var activePeripheral: CBPeripheral?
+    private var cmdTX: CBCharacteristic?
+    private var cmdRX: CBCharacteristic?
+    private var dataTX: CBCharacteristic?
+    private var dataRX: CBCharacteristic?
+    private var fwRevisionChar: CBCharacteristic?
+
+    private let streamBuffer = PureDataStreamBuffer()
+    private var startupTask: Task<Void, Never>?
+    private var authRetryTask: Task<Void, Never>?
+    private var pinChangeTimeoutTask: Task<Void, Never>?
+    private var pendingNewPIN: String?
+
+    private var idleFrameCounter = 0
+    private var isWritingControl = false
+    private var lastKnownLocked: Bool?
+    private var userInitiatedDisconnect = false
+    private var keepPendingReconnect = false
+
+    var canSendControl: Bool {
+        connectionPhase == .ready && hasMonitorData1 && hasMonitorData2
+    }
+
+    var savedPeripheralUUID: UUID? {
+        guard let str = UserDefaults.standard.string(forKey: savedUUIDKey) else { return nil }
+        return UUID(uuidString: str)
+    }
+
+    var savedPeripheralName: String? {
+        UserDefaults.standard.string(forKey: savedNameKey)
+    }
+
+    override init() {
+        super.init()
+        centralManager = CBCentralManager(
+            delegate: self,
+            queue: .main,
+            options: [
+                CBCentralManagerOptionRestoreIdentifierKey: restoreIdentifier,
+                CBCentralManagerOptionShowPowerAlertKey: true
+            ]
+        )
+    }
+
+    // MARK: - Public Connection & Scanning
+
+    func startScanning() {
+        guard bluetoothState == .poweredOn else {
+            appendLog(.sys, channel: "BLE", summary: "Bluetooth not powered on (\(bluetoothState.rawValue))", payload: "")
+            return
+        }
+        discoveredDevices.removeAll()
+        if !connectionPhase.isActiveConnection {
+            connectionPhase = .scanning
+        }
+        centralManager.scanForPeripherals(
+            withServices: nil,
+            options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
+        )
+        appendLog(.sys, channel: "SCAN", summary: "Started BLE scan for ZYD/Pure scooters", payload: "")
+    }
+
+    func stopScanning() {
+        centralManager.stopScan()
+        if connectionPhase == .scanning {
+            connectionPhase = .disconnected
+        }
+    }
+
+    func connect(to peripheral: CBPeripheral, keepPendingAfterLock: Bool = true) {
+        stopScanning()
+        userInitiatedDisconnect = false
+        keepPendingReconnect = keepPendingAfterLock
+
+        activePeripheral = peripheral
+        peripheral.delegate = self
+        connectedDeviceID = peripheral.identifier
+        connectedDeviceName = peripheral.name ?? savedPeripheralName ?? "Pure Air 6 Ultra"
+
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: savedUUIDKey)
+        if let name = peripheral.name, !name.isEmpty {
+            UserDefaults.standard.set(name, forKey: savedNameKey)
+        }
+
+        connectionPhase = .connecting
+        appendLog(.sys, channel: "CONN", summary: "Connecting to \(connectedDeviceName ?? peripheral.identifier.uuidString)", payload: "")
+        centralManager.connect(peripheral, options: [
+            CBConnectPeripheralOptionNotifyOnConnectionKey: true,
+            CBConnectPeripheralOptionNotifyOnDisconnectionKey: true
+        ])
+    }
+
+    func reconnectSavedPeripheralIfPossible() {
+        guard bluetoothState == .poweredOn,
+              let uuid = savedPeripheralUUID else { return }
+        let retrieved = centralManager.retrievePeripherals(withIdentifiers: [uuid])
+        if let peripheral = retrieved.first {
+            connect(to: peripheral, keepPendingAfterLock: true)
+        } else {
+            startScanning()
+        }
+    }
+
+    func maintainPendingReconnectAfterAutoLock() {
+        keepPendingReconnect = true
+        guard bluetoothState == .poweredOn else { return }
+        if let peripheral = activePeripheral, peripheral.state == .disconnected {
+            appendLog(.sys, channel: "WAKE", summary: "Queued pending connect() for background wake-up", payload: peripheral.identifier.uuidString)
+            centralManager.connect(peripheral, options: [
+                CBConnectPeripheralOptionNotifyOnConnectionKey: true,
+                CBConnectPeripheralOptionNotifyOnDisconnectionKey: true
+            ])
+        } else if activePeripheral == nil, let uuid = savedPeripheralUUID,
+                  let peripheral = centralManager.retrievePeripherals(withIdentifiers: [uuid]).first {
+            activePeripheral = peripheral
+            peripheral.delegate = self
+            centralManager.connect(peripheral, options: [
+                CBConnectPeripheralOptionNotifyOnConnectionKey: true,
+                CBConnectPeripheralOptionNotifyOnDisconnectionKey: true
+            ])
+        }
+    }
+
+    func disconnect(manual: Bool = true) {
+        userInitiatedDisconnect = manual
+        if manual {
+            keepPendingReconnect = false
+        }
+        startupTask?.cancel()
+        authRetryTask?.cancel()
+        if let peripheral = activePeripheral {
+            centralManager.cancelPeripheralConnection(peripheral)
+        }
+        resetSessionState(to: .disconnected)
+    }
+
+    func submitPIN(_ pin: String) {
+        let sanitized = pin.filter(\.isNumber)
+        guard sanitized.count == 6 else {
+            pinPromptMessage = "PIN must be 6 digits."
+            return
+        }
+        do {
+            try KeychainService.shared.savePIN(sanitized)
+            needsPINPrompt = false
+            pinPromptMessage = nil
+            if activePeripheral?.state == .connected {
+                authenticateWithStoredPIN()
+            } else {
+                reconnectSavedPeripheralIfPossible()
+            }
+        } catch {
+            pinPromptMessage = error.localizedDescription
+        }
+    }
+
+    func readRSSI() {
+        guard let peripheral = activePeripheral, peripheral.state == .connected else { return }
+        peripheral.readRSSI()
+    }
+
+    // MARK: - Scooter Controls (F1F1)
+
+    func setLocked(_ locked: Bool) {
+        sendControlUpdate { params in
+            params.isLocked = locked
+        }
+    }
+
+    func setHeadlight(_ on: Bool) {
+        sendControlUpdate { params in
+            params.headLightOn = on
+        }
+    }
+
+    func setRidingMode(_ mode: RidingMode) {
+        sendControlUpdate { params in
+            params.gearPosition = mode.rawValue
+        }
+    }
+
+    func setCruiseControl(_ on: Bool) {
+        sendControlUpdate { params in
+            params.cruiseControlOn = on
+        }
+    }
+
+    func setImperialUnits(_ imperial: Bool) {
+        sendControlUpdate { params in
+            params.imperialUnits = imperial
+        }
+    }
+
+    func changeScooterPIN(to newPIN: String) {
+        let digits = newPIN.filter(\.isNumber)
+        guard digits.count == 6 else {
+            onPINChangeResult?(.failure(NSError(domain: "PureBLE", code: -1, userInfo: [NSLocalizedDescriptionKey: "PIN must be exactly 6 digits."])))
+            return
+        }
+        guard let peripheral = activePeripheral, peripheral.state == .connected, let cmdTX else {
+            onPINChangeResult?(.failure(NSError(domain: "PureBLE", code: -2, userInfo: [NSLocalizedDescriptionKey: "Scooter must be connected to change PIN."])))
+            return
+        }
+
+        isChangingPIN = true
+        pendingNewPIN = digits
+        let packet = PureProtocol.makeChangePinPacket(newPin: digits)
+        peripheral.writeValue(packet, for: cmdTX, type: .withResponse)
+        appendLog(.tx, channel: "F2F1", summary: "Change PIN (AT+PWDM)", payload: "AT+PWDM[******]")
+
+        pinChangeTimeoutTask?.cancel()
+        pinChangeTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled, self.isChangingPIN else { return }
+            self.isChangingPIN = false
+            self.pendingNewPIN = nil
+            self.onPINChangeResult?(.failure(NSError(domain: "PureBLE", code: -3, userInfo: [NSLocalizedDescriptionKey: "Timed out waiting for AT+PWDM confirmation."])))
+        }
+    }
+
+    func clearLogs() {
+        packetLog.removeAll()
+    }
+
+    // MARK: - Internal Protocol Sequences
+
+    private func sendControlUpdate(_ mutate: (inout ScooterBaseParams) -> Void) {
+        guard canSendControl,
+              let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let dataTX else {
+            appendLog(.sys, channel: "CTRL", summary: "Control blocked (wait for 0xAB 0x00 & 0x01 sync)", payload: "")
+            return
+        }
+
+        var next = baseParams
+        mutate(&next)
+        baseParams = next
+
+        let packet = PureProtocol.makeControlPacket(from: next)
+        isWritingControl = true
+        peripheral.writeValue(packet, for: dataTX, type: .withResponse)
+        appendLog(
+            .tx,
+            channel: "F1F1",
+            summary: "Control lock=\(next.isLocked ? 1 : 0) light=\(next.headLightOn ? 1 : 0) mode=\(next.ridingMode.shortCode)",
+            payload: packet.hexString
+        )
+
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            self?.isWritingControl = false
+        }
+    }
+
+    private func authenticateWithStoredPIN() {
+        guard let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let cmdTX else { return }
+
+        guard let pin = KeychainService.shared.loadPIN(), pin.count == 6 else {
+            connectionPhase = .authenticating
+            needsPINPrompt = true
+            pinPromptMessage = "Enter your 6-digit scooter PIN."
+            return
+        }
+
+        connectionPhase = .authenticating
+        authRetryTask?.cancel()
+        let packet = PureProtocol.makeAuthPacket(pin: pin)
+        peripheral.writeValue(packet, for: cmdTX, type: .withResponse)
+        appendLog(.tx, channel: "F2F1", summary: "Send PIN Auth (AT+PWD)", payload: "AT+PWD[******]")
+
+        // Match EasyBleClient retry cadence: wait 1000ms, then up to 3 retries at 200ms.
+        authRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1000))
+            for attempt in 1...3 {
+                guard let self, !Task.isCancelled, self.connectionPhase == .authenticating else { return }
+                guard let p = self.activePeripheral, p.state == .connected, let tx = self.cmdTX else { return }
+                p.writeValue(packet, for: tx, type: .withResponse)
+                self.appendLog(.tx, channel: "F2F1", summary: "Retry PIN Auth (\(attempt)/3)", payload: "AT+PWD[******]")
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            guard let self, !Task.isCancelled, self.connectionPhase == .authenticating else { return }
+            // Some firmwares proceed directly without password or after retries; enter monitor mode.
+            self.appendLog(.sys, channel: "AUTH", summary: "No AT+PWD reply; attempting monitor handshake", payload: "")
+            self.beginMonitorStartupSequence()
+        }
+    }
+
+    private func beginMonitorStartupSequence() {
+        startupTask?.cancel()
+        authRetryTask?.cancel()
+        connectionPhase = .initializingMonitor
+        hasMonitorData1 = false
+        hasMonitorData2 = false
+        idleFrameCounter = 0
+        streamBuffer.reset()
+
+        let stopTran = PureProtocol.makeStopTranPacket()
+        let keepAlive = PureProtocol.makeKeepAlivePacket()
+
+        startupTask = Task { [weak self] in
+            guard let self else { return }
+            // 5x sendStopTran() at 50ms intervals (BleCore$listener$1$onConnectStatusChanged$1)
+            for i in 1...5 {
+                guard !Task.isCancelled,
+                      let p = self.activePeripheral, p.state == .connected,
+                      let tx = self.dataTX else { return }
+                p.writeValue(stopTran, for: tx, type: .withResponse)
+                self.appendLog(.tx, channel: "F1F1", summary: "sendStopTran (\(i)/5)", payload: stopTran.hexString)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            // 3x sendKeep() at 50ms intervals
+            for i in 1...3 {
+                guard !Task.isCancelled,
+                      let p = self.activePeripheral, p.state == .connected,
+                      let tx = self.dataTX else { return }
+                p.writeValue(keepAlive, for: tx, type: .withResponse)
+                self.appendLog(.tx, channel: "F1F1", summary: "sendKeep (\(i)/3)", payload: keepAlive.hexString)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            guard !Task.isCancelled else { return }
+            self.connectionPhase = .ready
+            self.appendLog(.sys, channel: "BLE", summary: "Monitor mode active", payload: "")
+        }
+    }
+
+    private func sendPeriodicKeepAlive() {
+        guard let p = activePeripheral, p.state == .connected, let tx = dataTX else { return }
+        let keepAlive = PureProtocol.makeKeepAlivePacket()
+        p.writeValue(keepAlive, for: tx, type: .withResponse)
+        appendLog(.tx, channel: "F1F1", summary: "Keep-Alive (every 5th frame)", payload: keepAlive.hexString)
+    }
+
+    private func resetSessionState(to phase: ConnectionPhase) {
+        startupTask?.cancel()
+        authRetryTask?.cancel()
+        cmdTX = nil
+        cmdRX = nil
+        dataTX = nil
+        dataRX = nil
+        fwRevisionChar = nil
+        hasMonitorData1 = false
+        hasMonitorData2 = false
+        idleFrameCounter = 0
+        isWritingControl = false
+        streamBuffer.reset()
+        connectionPhase = phase
+    }
+
+    private func appendLog(_ direction: BLEPacketLogEntry.Direction, channel: String, summary: String, payload: String) {
+        let entry = BLEPacketLogEntry(
+            timestamp: Date(),
+            direction: direction,
+            channel: channel,
+            summary: summary,
+            hexOrText: payload
+        )
+        packetLog.append(entry)
+        if packetLog.count > 250 {
+            packetLog.removeFirst(packetLog.count - 250)
+        }
+    }
+}
+
+// MARK: - CBCentralManagerDelegate
+
+extension ScooterBLEManager: CBCentralManagerDelegate {
+    nonisolated func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        let peripherals = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+        Task { @MainActor in
+            guard let restored = peripherals.first else { return }
+            self.activePeripheral = restored
+            restored.delegate = self
+            self.connectedDeviceID = restored.identifier
+            self.connectedDeviceName = restored.name ?? self.savedPeripheralName ?? "Pure Air 6 Ultra"
+            self.appendLog(.sys, channel: "RESTORE", summary: "CoreBluetooth restored peripheral state (\(restored.state.rawValue))", payload: restored.identifier.uuidString)
+            if restored.state == .connected {
+                self.connectionPhase = .connecting
+                restored.discoverServices([PureBLEUUIDs.cmdService, PureBLEUUIDs.dataService, PureBLEUUIDs.deviceInfoService])
+            }
+        }
+    }
+
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        Task { @MainActor in
+            self.bluetoothState = central.state
+            self.appendLog(.sys, channel: "BLE", summary: "Central state: \(central.state.rawValue)", payload: "")
+            if central.state == .poweredOn {
+                if let peripheral = self.activePeripheral, peripheral.state == .connected {
+                    peripheral.discoverServices([PureBLEUUIDs.cmdService, PureBLEUUIDs.dataService, PureBLEUUIDs.deviceInfoService])
+                } else if self.keepPendingReconnect {
+                    self.maintainPendingReconnectAfterAutoLock()
+                }
+            } else {
+                self.resetSessionState(to: .disconnected)
+            }
+        }
+    }
+
+    nonisolated func centralManager(
+        _ central: CBCentralManager,
+        didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any],
+        rssi RSSI: NSNumber
+    ) {
+        let advName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
+        let serviceUUIDs = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let matchesPure = advName.localizedCaseInsensitiveContains("ZYD")
+            || advName.localizedCaseInsensitiveContains("PURE")
+            || serviceUUIDs.contains(PureBLEUUIDs.dataService)
+            || serviceUUIDs.contains(PureBLEUUIDs.cmdService)
+
+        guard matchesPure || !advName.isEmpty else { return }
+        let rssiValue = RSSI.intValue
+
+        Task { @MainActor in
+            let item = DiscoveredScooter(
+                id: peripheral.identifier,
+                name: advName.isEmpty ? "Unknown BLE (\(peripheral.identifier.uuidString.prefix(6)))" : advName,
+                rssi: rssiValue,
+                peripheral: peripheral
+            )
+            if let idx = self.discoveredDevices.firstIndex(where: { $0.id == item.id }) {
+                self.discoveredDevices[idx] = item
+            } else if matchesPure {
+                self.discoveredDevices.insert(item, at: 0)
+            } else {
+                self.discoveredDevices.append(item)
+            }
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        Task { @MainActor in
+            self.activePeripheral = peripheral
+            peripheral.delegate = self
+            self.connectionPhase = .connecting
+            self.appendLog(.sys, channel: "CONN", summary: "Connected; discovering GATT services", payload: peripheral.identifier.uuidString)
+            peripheral.discoverServices([
+                PureBLEUUIDs.cmdService,
+                PureBLEUUIDs.dataService,
+                PureBLEUUIDs.deviceInfoService
+            ])
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        Task { @MainActor in
+            self.appendLog(.sys, channel: "ERR", summary: "Failed to connect: \(error?.localizedDescription ?? "Unknown")", payload: "")
+            self.resetSessionState(to: .disconnected)
+            if self.keepPendingReconnect && !self.userInitiatedDisconnect {
+                self.maintainPendingReconnectAfterAutoLock()
+            }
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        Task { @MainActor in
+            self.appendLog(.sys, channel: "DISC", summary: "Disconnected (\(error?.localizedDescription ?? "clean"))", payload: "")
+            self.resetSessionState(to: .disconnected)
+            if !self.userInitiatedDisconnect && self.keepPendingReconnect {
+                self.maintainPendingReconnectAfterAutoLock()
+            }
+        }
+    }
+}
+
+// MARK: - CBPeripheralDelegate
+
+extension ScooterBLEManager: CBPeripheralDelegate {
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        Task { @MainActor in
+            if let error {
+                self.appendLog(.sys, channel: "ERR", summary: "Service discovery failed: \(error.localizedDescription)", payload: "")
+                return
+            }
+            for service in peripheral.services ?? [] {
+                switch service.uuid {
+                case PureBLEUUIDs.cmdService:
+                    peripheral.discoverCharacteristics([PureBLEUUIDs.cmdTX, PureBLEUUIDs.cmdRX], for: service)
+                case PureBLEUUIDs.dataService:
+                    peripheral.discoverCharacteristics([PureBLEUUIDs.dataTX, PureBLEUUIDs.dataRX], for: service)
+                case PureBLEUUIDs.deviceInfoService:
+                    peripheral.discoverCharacteristics([PureBLEUUIDs.firmwareRevision], for: service)
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        Task { @MainActor in
+            if let error {
+                self.appendLog(.sys, channel: "ERR", summary: "Characteristic discovery error: \(error.localizedDescription)", payload: "")
+                return
+            }
+            for ch in service.characteristics ?? [] {
+                switch ch.uuid {
+                case PureBLEUUIDs.cmdTX:
+                    self.cmdTX = ch
+                case PureBLEUUIDs.cmdRX:
+                    self.cmdRX = ch
+                    peripheral.setNotifyValue(true, for: ch)
+                case PureBLEUUIDs.dataTX:
+                    self.dataTX = ch
+                case PureBLEUUIDs.dataRX:
+                    self.dataRX = ch
+                    peripheral.setNotifyValue(true, for: ch)
+                case PureBLEUUIDs.firmwareRevision:
+                    self.fwRevisionChar = ch
+                    peripheral.readValue(for: ch)
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        Task { @MainActor in
+            if let error {
+                self.appendLog(.sys, channel: "ERR", summary: "Notify failed on \(characteristic.uuid.uuidString): \(error.localizedDescription)", payload: "")
+                return
+            }
+            self.appendLog(.sys, channel: "BLE", summary: "Notifications \(characteristic.isNotifying ? "enabled" : "disabled") on \(characteristic.uuid.uuidString)", payload: "")
+            if self.cmdRX?.isNotifying == true && self.dataRX?.isNotifying == true && self.connectionPhase == .connecting {
+                self.authenticateWithStoredPIN()
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard error == nil, let value = characteristic.value else { return }
+
+        Task { @MainActor in
+            switch characteristic.uuid {
+            case PureBLEUUIDs.firmwareRevision:
+                let version = String(data: value, encoding: .utf8)?.trimmingCharacters(in: .controlCharacters) ?? ""
+                if !version.isEmpty {
+                    self.firmwareRevision = version
+                }
+
+            case PureBLEUUIDs.cmdRX:
+                let text = String(data: value, encoding: .utf8) ?? value.hexString
+                self.appendLog(.rx, channel: "F2F2", summary: "AT Response", payload: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                switch PureProtocol.parseATResponse(text) {
+                case .pwdSuccess:
+                    self.beginMonitorStartupSequence()
+                case .pwdFailure:
+                    self.authRetryTask?.cancel()
+                    self.connectionPhase = .authFailed("Incorrect PIN")
+                    self.needsPINPrompt = true
+                    self.pinPromptMessage = "Scooter rejected the PIN (OK+PWD:N). Enter the 6-digit PIN."
+                case .pwdModified(let success):
+                    self.pinChangeTimeoutTask?.cancel()
+                    self.isChangingPIN = false
+                    if success, let newPIN = self.pendingNewPIN {
+                        do {
+                            try KeychainService.shared.savePIN(newPIN)
+                            self.onPINChangeResult?(.success(()))
+                        } catch {
+                            self.onPINChangeResult?(.failure(error))
+                        }
+                    } else {
+                        self.onPINChangeResult?(.failure(NSError(domain: "PureBLE", code: -4, userInfo: [NSLocalizedDescriptionKey: "Scooter rejected PIN change (ERR+PWDM)."])))
+                    }
+                    self.pendingNewPIN = nil
+                default:
+                    break
+                }
+
+            case PureBLEUUIDs.dataRX:
+                let frames = self.streamBuffer.append(value)
+                for frame in frames {
+                    self.idleFrameCounter += 1
+                    if self.connectionPhase == .ready && !self.isWritingControl && self.idleFrameCounter >= 5 {
+                        self.idleFrameCounter = 0
+                        self.sendPeriodicKeepAlive()
+                    }
+
+                    let parsed = PureProtocol.parseMonitorFrame(
+                        frame,
+                        currentTelemetry: self.telemetry,
+                        currentParams: self.baseParams
+                    )
+                    switch parsed {
+                    case .telemetry(let newTelemetry, let newParams):
+                        self.telemetry = newTelemetry
+                        self.baseParams = newParams
+                        self.hasMonitorData1 = true
+                        self.onTelemetryUpdate?(newTelemetry, newParams)
+
+                        if self.lastKnownLocked != newParams.isLocked {
+                            self.lastKnownLocked = newParams.isLocked
+                            self.onLockStateChanged?(newParams.isLocked, false)
+                        }
+
+                        self.appendLog(
+                            .rx,
+                            channel: "F1F2",
+                            summary: String(format: "0x00 %.1f km/h · %d%% · %.1fV · %@", newTelemetry.speedKmh, newTelemetry.batteryPercent, newTelemetry.voltage, newParams.isLocked ? "LOCKED" : "READY"),
+                            payload: Data(frame).hexString
+                        )
+
+                    case .baseParams(let newParams):
+                        self.baseParams = newParams
+                        self.hasMonitorData2 = true
+                        self.appendLog(
+                            .rx,
+                            channel: "F1F2",
+                            summary: "0x01 Limits [\(newParams.limitCruise)/\(newParams.limitMode1)/\(newParams.limitMode2)/\(newParams.limitMode3)] \(newParams.displayVersion)",
+                            payload: Data(frame).hexString
+                        )
+
+                    case .unknown:
+                        self.appendLog(.rx, channel: "F1F2", summary: "Unknown 25B frame", payload: Data(frame).hexString)
+                    }
+                }
+
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard error == nil else { return }
+        let value = RSSI.intValue
+        Task { @MainActor in
+            self.onRSSIReading?(value)
+        }
+    }
+}

@@ -1,0 +1,19 @@
+# Local decompiled Android reference (never commit)
+PureDecompiled/
+
+# Xcode & Apple build artifacts
+build/
+DerivedData/
+*.ipa
+*.xcarchive
+*.dSYM.zip
+*.dSYM
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+*.hmap
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride

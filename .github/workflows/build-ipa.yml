@@ -1,0 +1,58 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build PureCompanion (Unsigned Release IPA)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest available Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Using Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build unsigned Release .app
+        run: |
+          xcodebuild \
+            -project PureCompanion/PureCompanion.xcodeproj \
+            -scheme PureCompanion \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            clean build
+
+      - name: Package unsigned .ipa for Sideloadly
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PureCompanion.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: Built app not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf ipa_stage PureCompanion-unsigned.ipa
+          mkdir -p ipa_stage/Payload
+          cp -R "$APP_PATH" ipa_stage/Payload/
+          (cd ipa_stage && zip -qry ../PureCompanion-unsigned.ipa Payload)
+          ls -lh PureCompanion-unsigned.ipa
+
+      - name: Upload PureCompanion-unsigned.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PureCompanion-unsigned-ipa
+          path: PureCompanion-unsigned.ipa
+          retention-days: 30

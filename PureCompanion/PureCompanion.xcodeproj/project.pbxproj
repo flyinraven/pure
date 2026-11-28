@@ -1,0 +1,457 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B00000010000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000002 /* Assets.xcassets */; };
+		B00000010000000000000010 /* PureCompanionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000010 /* PureCompanionApp.swift */; };
+		B00000010000000000000011 /* AppCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000011 /* AppCoordinator.swift */; };
+		B00000010000000000000012 /* ScooterModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000012 /* ScooterModels.swift */; };
+		B00000010000000000000013 /* CRC16.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000013 /* CRC16.swift */; };
+		B00000010000000000000014 /* PureProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000014 /* PureProtocol.swift */; };
+		B00000010000000000000015 /* ScooterBLEManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000015 /* ScooterBLEManager.swift */; };
+		B00000010000000000000016 /* ProximityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000016 /* ProximityEngine.swift */; };
+		B00000010000000000000017 /* KeychainService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000017 /* KeychainService.swift */; };
+		B00000010000000000000018 /* BatteryEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000018 /* BatteryEstimator.swift */; };
+		B00000010000000000000019 /* HapticsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000019 /* HapticsService.swift */; };
+		B00000010000000000000020 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000020 /* NotificationService.swift */; };
+		B00000010000000000000021 /* LocationAndTripManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000021 /* LocationAndTripManager.swift */; };
+		B00000010000000000000022 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000022 /* AppTheme.swift */; };
+		B00000010000000000000023 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000023 /* RootTabView.swift */; };
+		B00000010000000000000024 /* VehicleDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000024 /* VehicleDashboardView.swift */; };
+		B00000010000000000000025 /* ScooterVectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000025 /* ScooterVectorView.swift */; };
+		B00000010000000000000026 /* LockSlideControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000026 /* LockSlideControl.swift */; };
+		B00000010000000000000027 /* ProximityCalibrationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000027 /* ProximityCalibrationSheet.swift */; };
+		B00000010000000000000028 /* RidingCockpitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000028 /* RidingCockpitView.swift */; };
+		B00000010000000000000029 /* TripsAndDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000029 /* TripsAndDiagnosticsView.swift */; };
+		B00000010000000000000030 /* SettingsAndPinSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000030 /* SettingsAndPinSheet.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		F00000010000000000000000 /* PureCompanion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PureCompanion.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F00000010000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F00000010000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F00000010000000000000010 /* PureCompanionApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PureCompanionApp.swift; sourceTree = "<group>"; };
+		F00000010000000000000011 /* AppCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCoordinator.swift; sourceTree = "<group>"; };
+		F00000010000000000000012 /* ScooterModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScooterModels.swift; sourceTree = "<group>"; };
+		F00000010000000000000013 /* CRC16.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRC16.swift; sourceTree = "<group>"; };
+		F00000010000000000000014 /* PureProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PureProtocol.swift; sourceTree = "<group>"; };
+		F00000010000000000000015 /* ScooterBLEManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScooterBLEManager.swift; sourceTree = "<group>"; };
+		F00000010000000000000016 /* ProximityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityEngine.swift; sourceTree = "<group>"; };
+		F00000010000000000000017 /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
+		F00000010000000000000018 /* BatteryEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryEstimator.swift; sourceTree = "<group>"; };
+		F00000010000000000000019 /* HapticsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsService.swift; sourceTree = "<group>"; };
+		F00000010000000000000020 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		F00000010000000000000021 /* LocationAndTripManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationAndTripManager.swift; sourceTree = "<group>"; };
+		F00000010000000000000022 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		F00000010000000000000023 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
+		F00000010000000000000024 /* VehicleDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleDashboardView.swift; sourceTree = "<group>"; };
+		F00000010000000000000025 /* ScooterVectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScooterVectorView.swift; sourceTree = "<group>"; };
+		F00000010000000000000026 /* LockSlideControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockSlideControl.swift; sourceTree = "<group>"; };
+		F00000010000000000000027 /* ProximityCalibrationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityCalibrationSheet.swift; sourceTree = "<group>"; };
+		F00000010000000000000028 /* RidingCockpitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidingCockpitView.swift; sourceTree = "<group>"; };
+		F00000010000000000000029 /* TripsAndDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsAndDiagnosticsView.swift; sourceTree = "<group>"; };
+		F00000010000000000000030 /* SettingsAndPinSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAndPinSheet.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AA0000010000000000000600 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		C00000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				C00000010000000000000003 /* PureCompanion */,
+				C00000010000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C00000010000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000000 /* PureCompanion.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000003 /* PureCompanion */ = {
+			isa = PBXGroup;
+			children = (
+				C00000010000000000000004 /* App */,
+				C00000010000000000000005 /* Models */,
+				C00000010000000000000006 /* BLE */,
+				C00000010000000000000007 /* Services */,
+				C00000010000000000000008 /* Theme */,
+				C00000010000000000000009 /* Views */,
+				F00000010000000000000002 /* Assets.xcassets */,
+				F00000010000000000000001 /* Info.plist */,
+			);
+			path = PureCompanion;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000004 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000010 /* PureCompanionApp.swift */,
+				F00000010000000000000011 /* AppCoordinator.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000005 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000012 /* ScooterModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000006 /* BLE */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000013 /* CRC16.swift */,
+				F00000010000000000000014 /* PureProtocol.swift */,
+				F00000010000000000000015 /* ScooterBLEManager.swift */,
+				F00000010000000000000016 /* ProximityEngine.swift */,
+			);
+			path = BLE;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000007 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000017 /* KeychainService.swift */,
+				F00000010000000000000018 /* BatteryEstimator.swift */,
+				F00000010000000000000019 /* HapticsService.swift */,
+				F00000010000000000000020 /* NotificationService.swift */,
+				F00000010000000000000021 /* LocationAndTripManager.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000008 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000022 /* AppTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		C00000010000000000000009 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				F00000010000000000000023 /* RootTabView.swift */,
+				F00000010000000000000024 /* VehicleDashboardView.swift */,
+				F00000010000000000000025 /* ScooterVectorView.swift */,
+				F00000010000000000000026 /* LockSlideControl.swift */,
+				F00000010000000000000027 /* ProximityCalibrationSheet.swift */,
+				F00000010000000000000028 /* RidingCockpitView.swift */,
+				F00000010000000000000029 /* TripsAndDiagnosticsView.swift */,
+				F00000010000000000000030 /* SettingsAndPinSheet.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AA0000010000000000000100 /* PureCompanion */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000010000000000000400 /* Build configuration list for PBXNativeTarget "PureCompanion" */;
+			buildPhases = (
+				AA0000010000000000000500 /* Sources */,
+				AA0000010000000000000600 /* Frameworks */,
+				AA0000010000000000000700 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PureCompanion;
+			productName = PureCompanion;
+			productReference = F00000010000000000000000 /* PureCompanion.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA0000010000000000000200 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					AA0000010000000000000100 = {
+						CreatedOnToolsVersion = 15.4;
+					};
+				};
+			};
+			buildConfigurationList = AA0000010000000000000300 /* Build configuration list for PBXProject "PureCompanion" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C00000010000000000000001;
+			productRefGroup = C00000010000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA0000010000000000000100 /* PureCompanion */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AA0000010000000000000700 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000010000000000000002 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AA0000010000000000000500 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000010000000000000010 /* PureCompanionApp.swift in Sources */,
+				B00000010000000000000011 /* AppCoordinator.swift in Sources */,
+				B00000010000000000000012 /* ScooterModels.swift in Sources */,
+				B00000010000000000000013 /* CRC16.swift in Sources */,
+				B00000010000000000000014 /* PureProtocol.swift in Sources */,
+				B00000010000000000000015 /* ScooterBLEManager.swift in Sources */,
+				B00000010000000000000016 /* ProximityEngine.swift in Sources */,
+				B00000010000000000000017 /* KeychainService.swift in Sources */,
+				B00000010000000000000018 /* BatteryEstimator.swift in Sources */,
+				B00000010000000000000019 /* HapticsService.swift in Sources */,
+				B00000010000000000000020 /* NotificationService.swift in Sources */,
+				B00000010000000000000021 /* LocationAndTripManager.swift in Sources */,
+				B00000010000000000000022 /* AppTheme.swift in Sources */,
+				B00000010000000000000023 /* RootTabView.swift in Sources */,
+				B00000010000000000000024 /* VehicleDashboardView.swift in Sources */,
+				B00000010000000000000025 /* ScooterVectorView.swift in Sources */,
+				B00000010000000000000026 /* LockSlideControl.swift in Sources */,
+				B00000010000000000000027 /* ProximityCalibrationSheet.swift in Sources */,
+				B00000010000000000000028 /* RidingCockpitView.swift in Sources */,
+				B00000010000000000000029 /* TripsAndDiagnosticsView.swift in Sources */,
+				B00000010000000000000030 /* SettingsAndPinSheet.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AA0000010000000000000301 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		AA0000010000000000000302 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AA0000010000000000000401 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PureCompanion/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.purecompanion.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AA0000010000000000000402 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PureCompanion/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.purecompanion.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AA0000010000000000000300 /* Build configuration list for PBXProject "PureCompanion" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000010000000000000301 /* Debug */,
+				AA0000010000000000000302 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000010000000000000400 /* Build configuration list for PBXNativeTarget "PureCompanion" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000010000000000000401 /* Debug */,
+				AA0000010000000000000402 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = AA0000010000000000000200 /* Project object */;
+}
