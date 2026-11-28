@@ -110,7 +110,8 @@ enum PureProtocol {
         if params.cruiseControlOn { bitmask |= (1 << 4) }
         if params.zeroStartEnabled { bitmask |= (1 << 5) }
         if params.imperialUnits { bitmask |= (1 << 6) }
-        if params.isLocked { bitmask |= (1 << 7) }
+        // ZYDTech protocol (BleCore.java / HomeFragment.java): bit 7 (lockSw) = 1 means UNLOCKED, 0 means LOCKED.
+        if !params.isLocked { bitmask |= (1 << 7) }
 
         var frame: [UInt8] = [
             PureProtocolConstants.headMonitor,
@@ -181,7 +182,9 @@ enum PureProtocol {
             params.zeroStartEnabled = bit(regZero, 5)
             params.imperialUnits = bit(regZero, 6)
             params.cruiseControlOn = bit(regZero, 9)
-            params.isLocked = bit(regZero, 11)
+            // ZYDTech protocol (BleCore.java / HomeFragment.java / AdvSettingsFragment.java):
+            // registerZero bit 11 (0x0800) == 1 means UNLOCKED, 0 means LOCKED.
+            params.isLocked = !bit(regZero, 11)
             params.atmosphereLightOn = bit(regZero, 15)
 
             return .telemetry(telemetry, params)

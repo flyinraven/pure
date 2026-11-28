@@ -51,12 +51,18 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     private let streamBuffer = PureDataStreamBuffer()
     private var startupTask: Task<Void, Never>?
     private var authRetryTask: Task<Void, Never>?
+    private var controlResendTask: Task<Void, Never>?
     private var pinChangeTimeoutTask: Task<Void, Never>?
     private var pendingNewPIN: String?
+    private var pendingAuthPIN: String?
+    private var usingDefaultFallbackPIN = false
 
     private var idleFrameCounter = 0
     private var isWritingControl = false
     private var lastKnownLocked: Bool?
+    private var optimisticLockValue: Bool?
+    private var optimisticLockHoldUntil: Date?
+    private var forceDataWriteWithoutResponse = false
     private var userInitiatedDisconnect = false
     private var keepPendingReconnect = false
 
@@ -171,6 +177,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         }
         startupTask?.cancel()
         authRetryTask?.cancel()
+        controlResendTask?.cancel()
         if let peripheral = activePeripheral {
             centralManager.cancelPeripheralConnection(peripheral)
         }
@@ -205,7 +212,10 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     // MARK: - Scooter Controls (F1F1)
 
     func setLocked(_ locked: Bool) {
-        sendControlUpdate { params in
+        optimisticLockValue = locked
+        optimisticLockHoldUntil = Date().addingTimeInterval(1.5)
+        lastKnownLocked = locked
+        sendControlUpdate(repeatCount: 3, intervalMs: 50) { params in
             params.isLocked = locked
         }
     }
@@ -248,7 +258,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         isChangingPIN = true
         pendingNewPIN = digits
         let packet = PureProtocol.makeChangePinPacket(newPin: digits)
-        peripheral.writeValue(packet, for: cmdTX, type: .withResponse)
+        peripheral.writeValue(packet, for: cmdTX, type: preferredCmdWriteType(for: cmdTX))
         appendLog(.tx, channel: "F2F1", summary: "Change PIN (AT+PWDM)", payload: "AT+PWDM[******]")
 
         pinChangeTimeoutTask?.cancel()
@@ -267,7 +277,23 @@ final class ScooterBLEManager: NSObject, ObservableObject {
 
     // MARK: - Internal Protocol Sequences
 
-    private func sendControlUpdate(_ mutate: (inout ScooterBaseParams) -> Void) {
+    private func preferredCmdWriteType(for characteristic: CBCharacteristic) -> CBCharacteristicWriteType {
+        characteristic.properties.contains(.write) ? .withResponse : .withoutResponse
+    }
+
+    private func preferredDataWriteType(for characteristic: CBCharacteristic) -> CBCharacteristicWriteType {
+        // ZYD_0335280 DATA_TX (F1F1) can reject or time out .withResponse; prefer .withoutResponse whenever supported.
+        if characteristic.properties.contains(.writeWithoutResponse) {
+            return .withoutResponse
+        }
+        return forceDataWriteWithoutResponse ? .withoutResponse : .withResponse
+    }
+
+    private func sendControlUpdate(
+        repeatCount: Int = 1,
+        intervalMs: UInt64 = 50,
+        _ mutate: (inout ScooterBaseParams) -> Void
+    ) {
         guard canSendControl,
               let peripheral = activePeripheral,
               peripheral.state == .connected,
@@ -276,23 +302,53 @@ final class ScooterBLEManager: NSObject, ObservableObject {
             return
         }
 
+        controlResendTask?.cancel()
+
         var next = baseParams
         mutate(&next)
+        if let holdUntil = optimisticLockHoldUntil,
+           let heldLock = optimisticLockValue,
+           Date() < holdUntil {
+            next.isLocked = heldLock
+        }
         baseParams = next
 
         let packet = PureProtocol.makeControlPacket(from: next)
+        let sendCount = max(1, repeatCount)
+        let writeType = preferredDataWriteType(for: dataTX)
+        let modeTag = writeType == .withoutResponse ? "noRsp" : "withRsp"
         isWritingControl = true
-        peripheral.writeValue(packet, for: dataTX, type: .withResponse)
+
+        peripheral.writeValue(packet, for: dataTX, type: writeType)
         appendLog(
             .tx,
             channel: "F1F1",
-            summary: "Control lock=\(next.isLocked ? 1 : 0) light=\(next.headLightOn ? 1 : 0) mode=\(next.ridingMode.shortCode)",
+            summary: "Control (\(modeTag) 1/\(sendCount)) lock=\(next.isLocked ? "LOCK" : "UNLOCK") light=\(next.headLightOn ? 1 : 0) mode=\(next.ridingMode.shortCode)",
             payload: packet.hexString
         )
 
-        Task { [weak self] in
+        controlResendTask = Task { [weak self] in
+            if sendCount > 1 {
+                for attempt in 2...sendCount {
+                    try? await Task.sleep(for: .milliseconds(intervalMs))
+                    guard let self,
+                          !Task.isCancelled,
+                          let p = self.activePeripheral,
+                          p.state == .connected,
+                          let tx = self.dataTX else { break }
+                    let wt = self.preferredDataWriteType(for: tx)
+                    p.writeValue(packet, for: tx, type: wt)
+                    self.appendLog(
+                        .tx,
+                        channel: "F1F1",
+                        summary: "Control (\(wt == .withoutResponse ? "noRsp" : "withRsp") \(attempt)/\(sendCount))",
+                        payload: packet.hexString
+                    )
+                }
+            }
             try? await Task.sleep(for: .milliseconds(50))
-            self?.isWritingControl = false
+            guard let self, !Task.isCancelled else { return }
+            self.isWritingControl = false
         }
     }
 
@@ -301,18 +357,30 @@ final class ScooterBLEManager: NSObject, ObservableObject {
               peripheral.state == .connected,
               let cmdTX else { return }
 
-        guard let pin = KeychainService.shared.loadPIN(), pin.count == 6 else {
-            connectionPhase = .authenticating
-            needsPINPrompt = true
-            pinPromptMessage = "Enter your 6-digit scooter PIN."
-            return
+        let storedPIN = KeychainService.shared.loadPIN()
+        let activePIN: String
+        if let storedPIN, storedPIN.count == 6 {
+            activePIN = storedPIN
+            usingDefaultFallbackPIN = false
+        } else {
+            // Match ZYDTech DialogManager default PIN fallback ("888888") when Keychain is empty.
+            activePIN = "888888"
+            usingDefaultFallbackPIN = true
+            pinPromptMessage = "Enter your 6-digit scooter PIN (trying default 888888)."
         }
 
+        pendingAuthPIN = activePIN
         connectionPhase = .authenticating
         authRetryTask?.cancel()
-        let packet = PureProtocol.makeAuthPacket(pin: pin)
-        peripheral.writeValue(packet, for: cmdTX, type: .withResponse)
-        appendLog(.tx, channel: "F2F1", summary: "Send PIN Auth (AT+PWD)", payload: "AT+PWD[******]")
+        let packet = PureProtocol.makeAuthPacket(pin: activePIN)
+        let cmdType = preferredCmdWriteType(for: cmdTX)
+        peripheral.writeValue(packet, for: cmdTX, type: cmdType)
+        appendLog(
+            .tx,
+            channel: "F2F1",
+            summary: usingDefaultFallbackPIN ? "Send Default PIN Auth (AT+PWD)" : "Send PIN Auth (AT+PWD)",
+            payload: "AT+PWD[******]"
+        )
 
         // Match EasyBleClient retry cadence: wait 1000ms, then up to 3 retries at 200ms.
         authRetryTask = Task { [weak self] in
@@ -320,11 +388,15 @@ final class ScooterBLEManager: NSObject, ObservableObject {
             for attempt in 1...3 {
                 guard let self, !Task.isCancelled, self.connectionPhase == .authenticating else { return }
                 guard let p = self.activePeripheral, p.state == .connected, let tx = self.cmdTX else { return }
-                p.writeValue(packet, for: tx, type: .withResponse)
+                p.writeValue(packet, for: tx, type: self.preferredCmdWriteType(for: tx))
                 self.appendLog(.tx, channel: "F2F1", summary: "Retry PIN Auth (\(attempt)/3)", payload: "AT+PWD[******]")
                 try? await Task.sleep(for: .milliseconds(200))
             }
             guard let self, !Task.isCancelled, self.connectionPhase == .authenticating else { return }
+            if self.usingDefaultFallbackPIN {
+                self.needsPINPrompt = true
+                self.pinPromptMessage = "No reply for default PIN 888888. Enter your 6-digit scooter PIN if prompted."
+            }
             // Some firmwares proceed directly without password or after retries; enter monitor mode.
             self.appendLog(.sys, channel: "AUTH", summary: "No AT+PWD reply; attempting monitor handshake", payload: "")
             self.beginMonitorStartupSequence()
@@ -350,7 +422,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
                 guard !Task.isCancelled,
                       let p = self.activePeripheral, p.state == .connected,
                       let tx = self.dataTX else { return }
-                p.writeValue(stopTran, for: tx, type: .withResponse)
+                p.writeValue(stopTran, for: tx, type: self.preferredDataWriteType(for: tx))
                 self.appendLog(.tx, channel: "F1F1", summary: "sendStopTran (\(i)/5)", payload: stopTran.hexString)
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -360,7 +432,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
                 guard !Task.isCancelled,
                       let p = self.activePeripheral, p.state == .connected,
                       let tx = self.dataTX else { return }
-                p.writeValue(keepAlive, for: tx, type: .withResponse)
+                p.writeValue(keepAlive, for: tx, type: self.preferredDataWriteType(for: tx))
                 self.appendLog(.tx, channel: "F1F1", summary: "sendKeep (\(i)/3)", payload: keepAlive.hexString)
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -374,13 +446,14 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     private func sendPeriodicKeepAlive() {
         guard let p = activePeripheral, p.state == .connected, let tx = dataTX else { return }
         let keepAlive = PureProtocol.makeKeepAlivePacket()
-        p.writeValue(keepAlive, for: tx, type: .withResponse)
+        p.writeValue(keepAlive, for: tx, type: preferredDataWriteType(for: tx))
         appendLog(.tx, channel: "F1F1", summary: "Keep-Alive (every 5th frame)", payload: keepAlive.hexString)
     }
 
     private func resetSessionState(to phase: ConnectionPhase) {
         startupTask?.cancel()
         authRetryTask?.cancel()
+        controlResendTask?.cancel()
         cmdTX = nil
         cmdRX = nil
         dataTX = nil
@@ -390,6 +463,11 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         hasMonitorData2 = false
         idleFrameCounter = 0
         isWritingControl = false
+        optimisticLockValue = nil
+        optimisticLockHoldUntil = nil
+        pendingAuthPIN = nil
+        usingDefaultFallbackPIN = false
+        forceDataWriteWithoutResponse = false
         streamBuffer.reset()
         connectionPhase = phase
     }
@@ -546,11 +624,13 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                 switch ch.uuid {
                 case PureBLEUUIDs.cmdTX:
                     self.cmdTX = ch
+                    self.appendLog(.sys, channel: "GATT", summary: "Discovered F2F1 props=\(ch.properties.rawValue)", payload: "")
                 case PureBLEUUIDs.cmdRX:
                     self.cmdRX = ch
                     peripheral.setNotifyValue(true, for: ch)
                 case PureBLEUUIDs.dataTX:
                     self.dataTX = ch
+                    self.appendLog(.sys, channel: "GATT", summary: "Discovered F1F1 props=\(ch.properties.rawValue) (noRsp=\(ch.properties.contains(.writeWithoutResponse)))", payload: "")
                 case PureBLEUUIDs.dataRX:
                     self.dataRX = ch
                     peripheral.setNotifyValue(true, for: ch)
@@ -559,6 +639,19 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                     peripheral.readValue(for: ch)
                 default:
                     break
+                }
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        Task { @MainActor in
+            if let error {
+                let channel = characteristic.uuid == PureBLEUUIDs.dataTX ? "F1F1" : "F2F1"
+                self.appendLog(.sys, channel: channel, summary: "Write failed: \(error.localizedDescription)", payload: "")
+                if characteristic.uuid == PureBLEUUIDs.dataTX,
+                   characteristic.properties.contains(.writeWithoutResponse) {
+                    self.forceDataWriteWithoutResponse = true
                 }
             }
         }
@@ -593,12 +686,21 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                 self.appendLog(.rx, channel: "F2F2", summary: "AT Response", payload: text.trimmingCharacters(in: .whitespacesAndNewlines))
                 switch PureProtocol.parseATResponse(text) {
                 case .pwdSuccess:
+                    if self.usingDefaultFallbackPIN, let pin = self.pendingAuthPIN {
+                        try? KeychainService.shared.savePIN(pin)
+                    }
+                    self.needsPINPrompt = false
+                    self.pinPromptMessage = nil
+                    self.pendingAuthPIN = nil
+                    self.usingDefaultFallbackPIN = false
                     self.beginMonitorStartupSequence()
                 case .pwdFailure:
                     self.authRetryTask?.cancel()
                     self.connectionPhase = .authFailed("Incorrect PIN")
                     self.needsPINPrompt = true
-                    self.pinPromptMessage = "Scooter rejected the PIN (OK+PWD:N). Enter the 6-digit PIN."
+                    self.pinPromptMessage = self.usingDefaultFallbackPIN
+                        ? "Default PIN 888888 rejected (OK+PWD:N). Enter your 6-digit scooter PIN."
+                        : "Scooter rejected the PIN (OK+PWD:N). Enter the 6-digit PIN."
                 case .pwdModified(let success):
                     self.pinChangeTimeoutTask?.cancel()
                     self.isChangingPIN = false
@@ -632,7 +734,16 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                         currentParams: self.baseParams
                     )
                     switch parsed {
-                    case .telemetry(let newTelemetry, let newParams):
+                    case .telemetry(let newTelemetry, var newParams):
+                        if let holdUntil = self.optimisticLockHoldUntil,
+                           let heldLock = self.optimisticLockValue,
+                           Date() < holdUntil {
+                            newParams.isLocked = heldLock
+                        } else if self.optimisticLockHoldUntil != nil {
+                            self.optimisticLockHoldUntil = nil
+                            self.optimisticLockValue = nil
+                        }
+
                         self.telemetry = newTelemetry
                         self.baseParams = newParams
                         self.hasMonitorData1 = true
