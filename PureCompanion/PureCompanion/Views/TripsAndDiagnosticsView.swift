@@ -5,6 +5,10 @@ import UIKit
 struct TripsAndDiagnosticsView: View {
     @ObservedObject var coordinator: AppCoordinator
     @State private var showDiagnostics = false
+    @State private var rawHexInput = "AB 00 0A 82 03 06 0F 19"
+    @State private var rawHexToDataService = true
+    @State private var rawHexAppendCRC = true
+    @State private var rawHexStatus: String?
 
     var body: some View {
         NavigationStack {
@@ -109,6 +113,67 @@ struct TripsAndDiagnosticsView: View {
                     diagCell("Sync 0x00/01", "\(coordinator.ble.hasMonitorData1 ? "Y" : "N") / \(coordinator.ble.hasMonitorData2 ? "Y" : "N")")
                     diagCell("Display", p.displayVersion.isEmpty ? "--" : p.displayVersion)
                     diagCell("RSSI Avg", coordinator.proximity.smoothedRSSI.map { String(format: "%.1f dBm", $0) } ?? "--")
+                }
+
+                Divider().overlay(AppTheme.border)
+
+                // Manual Raw Hex Command Sender
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("SEND RAW HEX")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.6)
+                            .foregroundStyle(AppTheme.textSecondary)
+                        Spacer()
+                        Picker("Characteristic", selection: $rawHexToDataService) {
+                            Text("F1F1").tag(true)
+                            Text("F2F1").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 120)
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("AB 00 0A ...", text: $rawHexInput)
+                            .font(.system(size: 12, design: .monospaced))
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(AppTheme.surfaceElevated))
+
+                        Toggle("+CRC16", isOn: $rawHexAppendCRC)
+                            .labelsHidden()
+                            .tint(AppTheme.unlockedAccent)
+                        Text("+CRC")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.textSecondary)
+
+                        Button("Send") {
+                            let res = coordinator.ble.sendRawHex(
+                                rawHexInput,
+                                toDataService: rawHexToDataService,
+                                appendModbusCRC: rawHexAppendCRC
+                            )
+                            switch res {
+                            case .success(let data):
+                                rawHexStatus = "Sent \(data.count)B: \(data.hexString)"
+                            case .failure(let err):
+                                rawHexStatus = err.localizedDescription
+                            }
+                        }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(AppTheme.unlockedAccent))
+                        .foregroundStyle(.white)
+                    }
+
+                    if let rawHexStatus {
+                        Text(rawHexStatus)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
                 }
 
                 HStack {

@@ -64,6 +64,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     private var optimisticLockValue: Bool?
     private var optimisticLockHoldUntil: Date?
     private var forceDataWriteWithoutResponse = false
+    private var hasSentInitialHandshake = false
     private var userInitiatedDisconnect = false
     private var keepPendingReconnect = false
 
@@ -282,6 +283,57 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         packetLog.removeAll()
     }
 
+    @discardableResult
+    func sendRawHex(_ hexString: String, toDataService: Bool = true, appendModbusCRC: Bool = false) -> Result<Data, Error> {
+        let cleaned = hexString
+            .replacingOccurrences(of: "0x", with: "", options: .caseInsensitive)
+            .filter { $0.isHexDigit }
+
+        guard !cleaned.isEmpty, cleaned.count.isMultiple(of: 2) else {
+            return .failure(NSError(domain: "PureBLE", code: -10, userInfo: [NSLocalizedDescriptionKey: "Enter an even number of hex digits."]))
+        }
+
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(cleaned.count / 2 + (appendModbusCRC ? 2 : 0))
+        var idx = cleaned.startIndex
+        while idx < cleaned.endIndex {
+            let nextIdx = cleaned.index(idx, offsetBy: 2)
+            guard let byte = UInt8(cleaned[idx..<nextIdx], radix: 16) else {
+                return .failure(NSError(domain: "PureBLE", code: -11, userInfo: [NSLocalizedDescriptionKey: "Invalid hex byte."]))
+            }
+            bytes.append(byte)
+            idx = nextIdx
+        }
+
+        if appendModbusCRC {
+            let crc = CRC16.modbus(bytes)
+            bytes.append(UInt8(crc & 0xFF))
+            bytes.append(UInt8((crc >> 8) & 0xFF))
+        }
+
+        guard let peripheral = activePeripheral, peripheral.state == .connected else {
+            return .failure(NSError(domain: "PureBLE", code: -12, userInfo: [NSLocalizedDescriptionKey: "Scooter is not connected."]))
+        }
+
+        let payload = Data(bytes)
+        if toDataService {
+            guard let tx = dataTX else {
+                return .failure(NSError(domain: "PureBLE", code: -13, userInfo: [NSLocalizedDescriptionKey: "F1F1 characteristic unavailable."]))
+            }
+            let wt = preferredDataWriteType(for: tx)
+            peripheral.writeValue(payload, for: tx, type: wt)
+            appendLog(.tx, channel: "F1F1", summary: "Raw Hex (\(wt == .withoutResponse ? "noRsp" : "withRsp")\(appendModbusCRC ? "+CRC" : ""))", payload: payload.hexString)
+        } else {
+            guard let tx = cmdTX else {
+                return .failure(NSError(domain: "PureBLE", code: -14, userInfo: [NSLocalizedDescriptionKey: "F2F1 characteristic unavailable."]))
+            }
+            let wt = preferredCmdWriteType(for: tx)
+            peripheral.writeValue(payload, for: tx, type: wt)
+            appendLog(.tx, channel: "F2F1", summary: "Raw Hex (\(wt == .withoutResponse ? "noRsp" : "withRsp")\(appendModbusCRC ? "+CRC" : ""))", payload: payload.hexString)
+        }
+        return .success(payload)
+    }
+
     // MARK: - Internal Protocol Sequences
 
     private func preferredCmdWriteType(for characteristic: CBCharacteristic) -> CBCharacteristicWriteType {
@@ -392,7 +444,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
             payload: "AT+PWD[******]"
         )
 
-        // Match EasyBleClient retry cadence: wait 1000ms, then up to 3 retries at 200ms.
+        // Match EasyBleClient retry cadence (1000ms + 3x 200ms) and wait up to 2.5s total for OK+PWD:Y.
         authRetryTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(1000))
             for attempt in 1...3 {
@@ -402,18 +454,22 @@ final class ScooterBLEManager: NSObject, ObservableObject {
                 self.appendLog(.tx, channel: "F2F1", summary: "Retry PIN Auth (\(attempt)/3)", payload: "AT+PWD[******]")
                 try? await Task.sleep(for: .milliseconds(200))
             }
+            try? await Task.sleep(for: .milliseconds(900))
             guard let self, !Task.isCancelled, self.connectionPhase == .authenticating else { return }
             if self.usingDefaultFallbackPIN {
                 self.needsPINPrompt = true
                 self.pinPromptMessage = "No reply for default PIN 888888. Enter your 6-digit scooter PIN if prompted."
             }
-            // Some firmwares proceed directly without password or after retries; enter monitor mode.
-            self.appendLog(.sys, channel: "AUTH", summary: "No AT+PWD reply; attempting monitor handshake", payload: "")
+            // Some firmwares proceed directly without password or after timeout; run startup handshake once.
+            self.appendLog(.sys, channel: "AUTH", summary: "No AT+PWD reply after 2.5s; attempting monitor handshake", payload: "")
             self.beginMonitorStartupSequence()
         }
     }
 
     private func beginMonitorStartupSequence() {
+        guard !hasSentInitialHandshake else { return }
+        hasSentInitialHandshake = true
+
         startupTask?.cancel()
         authRetryTask?.cancel()
         connectionPhase = .initializingMonitor
@@ -478,6 +534,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         pendingAuthPIN = nil
         usingDefaultFallbackPIN = false
         forceDataWriteWithoutResponse = false
+        hasSentInitialHandshake = false
         streamBuffer.reset()
         connectionPhase = phase
     }
@@ -696,6 +753,7 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                 self.appendLog(.rx, channel: "F2F2", summary: "AT Response", payload: text.trimmingCharacters(in: .whitespacesAndNewlines))
                 switch PureProtocol.parseATResponse(text) {
                 case .pwdSuccess:
+                    self.authRetryTask?.cancel()
                     if self.usingDefaultFallbackPIN, let pin = self.pendingAuthPIN {
                         try? KeychainService.shared.savePIN(pin)
                     }
@@ -703,7 +761,9 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                     self.pinPromptMessage = nil
                     self.pendingAuthPIN = nil
                     self.usingDefaultFallbackPIN = false
-                    self.beginMonitorStartupSequence()
+                    if !self.hasSentInitialHandshake {
+                        self.beginMonitorStartupSequence()
+                    }
                 case .pwdFailure:
                     self.authRetryTask?.cancel()
                     self.connectionPhase = .authFailed("Incorrect PIN")
