@@ -263,7 +263,7 @@ struct VehicleDashboardView: View {
             } label: {
                 metricPill(
                     title: "PROXIMITY",
-                    value: coordinator.proximity.smoothedRSSI.map { "\(Int($0.rounded())) dBm" } ?? "-- dBm",
+                    value: coordinator.proximity.estimatedDistanceMeters.map { String(format: "~%.1f m", $0) } ?? "-- m",
                     subtitle: coordinator.proximity.isEnabled ? coordinator.proximity.currentZone.rawValue : "Auto Off",
                     accent: proximityColor
                 )

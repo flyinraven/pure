@@ -46,6 +46,33 @@ final class ProximityEngine: ObservableObject {
 
     var isPaused: Bool { pauseRemainingSeconds > 0 }
 
+    private static let referenceDbmAt1m: Double = -59.0
+    private static let pathLossExponent: Double = 2.4
+
+    static func estimatedMeters(forDbm dbm: Double) -> Double {
+        let raw = pow(10.0, (referenceDbmAt1m - dbm) / (10.0 * pathLossExponent))
+        return min(max(raw, 0.3), 25.0)
+    }
+
+    static func dbm(forMeters meters: Double) -> Double {
+        let clamped = min(max(meters, 0.3), 25.0)
+        return referenceDbmAt1m - 10.0 * pathLossExponent * log10(clamped)
+    }
+
+    var estimatedDistanceMeters: Double? {
+        smoothedRSSI.map { Self.estimatedMeters(forDbm: $0) }
+    }
+
+    var lockDistanceMeters: Double {
+        get { Self.estimatedMeters(forDbm: lockThresholdDbm) }
+        set { lockThresholdDbm = Self.dbm(forMeters: newValue) }
+    }
+
+    var unlockDistanceMeters: Double {
+        get { Self.estimatedMeters(forDbm: unlockThresholdDbm) }
+        set { unlockThresholdDbm = Self.dbm(forMeters: newValue) }
+    }
+
     var currentZone: ProximityZone {
         guard let rssi = smoothedRSSI else { return .unavailable }
         if rssi >= unlockThresholdDbm {

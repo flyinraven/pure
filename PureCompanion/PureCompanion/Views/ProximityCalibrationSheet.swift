@@ -1,23 +1,24 @@
 import SwiftUI
 
-/// Interactive RSSI calibration sheet with live smoothed dBm meter and
-/// two draggable threshold markers (Lock Zone & Unlock Zone).
+/// Interactive distance-based proximity calibration sheet with live estimated
+/// meters readout and draggable Unlock / Lock distance markers.
 struct ProximityCalibrationSheet: View {
     @ObservedObject var proximity: ProximityEngine
     let isConnected: Bool
     @Environment(\.dismiss) private var dismiss
 
-    private let minDbm: Double = -100
-    private let maxDbm: Double = -35
+    private let minMeters: Double = 0.5
+    private let maxMeters: Double = 15.0
+    private let minSeparationMeters: Double = 1.0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // Live RSSI Header
+                    // Live Distance Header
                     VStack(spacing: 8) {
                         HStack {
-                            Text("LIVE SIGNAL")
+                            Text("ESTIMATED DISTANCE")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(AppTheme.textSecondary)
                                 .tracking(0.8)
@@ -31,12 +32,12 @@ struct ProximityCalibrationSheet: View {
                         }
 
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            if let avg = proximity.smoothedRSSI {
-                                Text(String(format: "%.1f", avg))
+                            if let meters = proximity.estimatedDistanceMeters {
+                                Text(String(format: "%.1f", meters))
                                     .font(.system(size: 46, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(AppTheme.textPrimary)
-                                Text("dBm avg")
+                                Text("m away")
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(AppTheme.textSecondary)
                             } else {
@@ -44,50 +45,41 @@ struct ProximityCalibrationSheet: View {
                                     .font(.system(size: 46, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(AppTheme.textSecondary)
-                                Text(isConnected ? "Sampling RSSI…" : "Connect scooter to calibrate")
+                                Text(isConnected ? "Measuring…" : "Connect scooter to calibrate")
                                     .font(.subheadline)
                                     .foregroundStyle(AppTheme.textSecondary)
                             }
                             Spacer()
-                            if let raw = proximity.rawRSSI {
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text("RAW")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(AppTheme.textSecondary)
-                                    Text("\(raw) dBm")
-                                        .font(.caption.weight(.semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(AppTheme.textPrimary)
-                                }
-                            }
                         }
                     }
                     .padding(18)
                     .oemCard()
 
-                    // Interactive Horizontal RSSI Signal Meter & Draggable Thresholds
+                    // Interactive Horizontal Distance Meter & Draggable Thresholds
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Drag Lock & Unlock Markers")
+                        Text("Drag Unlock & Lock Distances")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AppTheme.textPrimary)
 
                         GeometryReader { geo in
                             let width = max(1, geo.size.width)
-                            let lockX = xPosition(for: proximity.lockThresholdDbm, width: width)
-                            let unlockX = xPosition(for: proximity.unlockThresholdDbm, width: width)
+                            let unlockM = clampedMeters(proximity.unlockDistanceMeters)
+                            let lockM = clampedMeters(proximity.lockDistanceMeters)
+                            let unlockX = xPosition(for: unlockM, width: width)
+                            let lockX = xPosition(for: lockM, width: width)
 
                             ZStack(alignment: .leading) {
-                                // Track zones: Far (-100..Lock) Amber | Hold (Lock..Unlock) Neutral | Near (Unlock..-35) Emerald
+                                // Track zones: Near (0.5m..Unlock) Emerald | Hold (Unlock..Lock) Neutral | Far (Lock..15m) Amber
                                 HStack(spacing: 0) {
                                     Rectangle()
-                                        .fill(AppTheme.lockedAccent.opacity(0.32))
-                                        .frame(width: max(0, lockX))
+                                        .fill(AppTheme.unlockedAccent.opacity(0.32))
+                                        .frame(width: max(0, unlockX))
                                     Rectangle()
                                         .fill(AppTheme.surfaceElevated)
-                                        .frame(width: max(0, unlockX - lockX))
+                                        .frame(width: max(0, lockX - unlockX))
                                     Rectangle()
-                                        .fill(AppTheme.unlockedAccent.opacity(0.32))
-                                        .frame(width: max(0, width - unlockX))
+                                        .fill(AppTheme.lockedAccent.opacity(0.32))
+                                        .frame(width: max(0, width - lockX))
                                 }
                                 .frame(height: 22)
                                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -96,38 +88,19 @@ struct ProximityCalibrationSheet: View {
                                         .strokeBorder(AppTheme.border, lineWidth: 1)
                                 )
 
-                                // Live RSSI needle
-                                if let avg = proximity.smoothedRSSI {
-                                    let needleX = xPosition(for: avg, width: width)
+                                // Live distance needle
+                                if let meters = proximity.estimatedDistanceMeters {
+                                    let needleX = xPosition(for: meters, width: width)
                                     RoundedRectangle(cornerRadius: 2)
                                         .fill(AppTheme.textPrimary)
                                         .frame(width: 3.5, height: 34)
                                         .position(x: needleX, y: 36)
-                                        .animation(.easeOut(duration: 0.25), value: avg)
+                                        .animation(.easeOut(duration: 0.25), value: meters)
                                 }
-
-                                // Lock marker handle (Amber)
-                                markerHandle(
-                                    label: "\(Int(proximity.lockThresholdDbm))",
-                                    color: AppTheme.lockedAccent,
-                                    isTop: true
-                                )
-                                .position(x: lockX, y: 12)
-                                .gesture(
-                                    DragGesture(minimumDistance: 0)
-                                        .onChanged { value in
-                                            let dbm = dbmValue(for: value.location.x, width: width)
-                                            let next = min(dbm, proximity.unlockThresholdDbm - 6)
-                                            if Int(next.rounded()) != Int(proximity.lockThresholdDbm.rounded()) {
-                                                HapticsService.shared.playDetent()
-                                            }
-                                            proximity.lockThresholdDbm = next.rounded()
-                                        }
-                                )
 
                                 // Unlock marker handle (Emerald)
                                 markerHandle(
-                                    label: "\(Int(proximity.unlockThresholdDbm))",
+                                    label: formatMeters(unlockM),
                                     color: AppTheme.unlockedAccent,
                                     isTop: false
                                 )
@@ -135,12 +108,33 @@ struct ProximityCalibrationSheet: View {
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
                                         .onChanged { value in
-                                            let dbm = dbmValue(for: value.location.x, width: width)
-                                            let next = max(dbm, proximity.lockThresholdDbm + 6)
-                                            if Int(next.rounded()) != Int(proximity.unlockThresholdDbm.rounded()) {
+                                            let raw = metersValue(for: value.location.x, width: width)
+                                            let snapped = snapHalfMeter(raw)
+                                            let next = min(max(minMeters, snapped), lockM - minSeparationMeters)
+                                            if abs(next - unlockM) >= 0.25 {
                                                 HapticsService.shared.playDetent()
                                             }
-                                            proximity.unlockThresholdDbm = next.rounded()
+                                            proximity.unlockDistanceMeters = next
+                                        }
+                                )
+
+                                // Lock marker handle (Amber)
+                                markerHandle(
+                                    label: formatMeters(lockM),
+                                    color: AppTheme.lockedAccent,
+                                    isTop: true
+                                )
+                                .position(x: lockX, y: 12)
+                                .gesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { value in
+                                            let raw = metersValue(for: value.location.x, width: width)
+                                            let snapped = snapHalfMeter(raw)
+                                            let next = max(min(maxMeters, snapped), unlockM + minSeparationMeters)
+                                            if abs(next - lockM) >= 0.25 {
+                                                HapticsService.shared.playDetent()
+                                            }
+                                            proximity.lockDistanceMeters = next
                                         }
                                 )
                             }
@@ -148,9 +142,9 @@ struct ProximityCalibrationSheet: View {
                         .frame(height: 76)
 
                         HStack {
-                            Text("-100 dBm (Far)")
+                            Text("0.5 m (Next to deck)")
                             Spacer()
-                            Text("-35 dBm (Next to deck)")
+                            Text("15 m (Far)")
                         }
                         .font(.caption2)
                         .monospacedDigit()
@@ -160,14 +154,14 @@ struct ProximityCalibrationSheet: View {
 
                         HStack(spacing: 12) {
                             thresholdPill(
-                                title: "Auto-Lock Below",
-                                value: "\(Int(proximity.lockThresholdDbm)) dBm",
-                                color: AppTheme.lockedAccent
+                                title: "Auto-Unlock Within",
+                                value: formatMeters(proximity.unlockDistanceMeters),
+                                color: AppTheme.unlockedAccent
                             )
                             thresholdPill(
-                                title: "Auto-Unlock Above",
-                                value: "\(Int(proximity.unlockThresholdDbm)) dBm",
-                                color: AppTheme.unlockedAccent
+                                title: "Auto-Lock Beyond",
+                                value: formatMeters(proximity.lockDistanceMeters),
+                                color: AppTheme.lockedAccent
                             )
                         }
                     }
@@ -181,7 +175,7 @@ struct ProximityCalibrationSheet: View {
                                 Text("Hands-Free Proximity")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(AppTheme.textPrimary)
-                                Text("3 consecutive readings · 10s hysteresis cooldown")
+                                Text("Approximate Bluetooth range · 10s cooldown")
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.textSecondary)
                             }
@@ -202,11 +196,11 @@ struct ProximityCalibrationSheet: View {
                         }
 
                         Button {
-                            proximity.lockThresholdDbm = -78
-                            proximity.unlockThresholdDbm = -62
+                            proximity.unlockDistanceMeters = 1.5
+                            proximity.lockDistanceMeters = 6.0
                             HapticsService.shared.playDetent()
                         } label: {
-                            Text("Reset to Default (-78 / -62 dBm)")
+                            Text("Reset to Default (1.5 m / 6.0 m)")
                                 .font(.subheadline.weight(.medium))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
@@ -220,7 +214,7 @@ struct ProximityCalibrationSheet: View {
                 .padding(16)
             }
             .background(AppTheme.background.ignoresSafeArea())
-            .navigationTitle("Proximity Calibration")
+            .navigationTitle("Proximity Distance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -282,15 +276,27 @@ struct ProximityCalibrationSheet: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AppTheme.surfaceElevated))
     }
 
-    private func xPosition(for dbm: Double, width: CGFloat) -> CGFloat {
-        let clamped = min(max(dbm, minDbm), maxDbm)
-        let ratio = (clamped - minDbm) / (maxDbm - minDbm)
+    private func clampedMeters(_ meters: Double) -> Double {
+        min(max(meters, minMeters), maxMeters)
+    }
+
+    private func snapHalfMeter(_ meters: Double) -> Double {
+        (meters * 2.0).rounded() / 2.0
+    }
+
+    private func formatMeters(_ meters: Double) -> String {
+        String(format: "%.1f m", clampedMeters(meters))
+    }
+
+    private func xPosition(for meters: Double, width: CGFloat) -> CGFloat {
+        let clamped = clampedMeters(meters)
+        let ratio = (clamped - minMeters) / (maxMeters - minMeters)
         return min(max(14, ratio * (width - 28) + 14), width - 14)
     }
 
-    private func dbmValue(for x: CGFloat, width: CGFloat) -> Double {
+    private func metersValue(for x: CGFloat, width: CGFloat) -> Double {
         let clampedX = min(max(x, 14), width - 14)
         let ratio = (clampedX - 14) / max(1, width - 28)
-        return minDbm + ratio * (maxDbm - minDbm)
+        return minMeters + ratio * (maxMeters - minMeters)
     }
 }
