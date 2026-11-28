@@ -202,7 +202,7 @@ final class ProximityEngine: ObservableObject {
 
             if avg < lockThresholdDbm {
                 consecutiveLockCount += 1
-                if consecutiveLockCount >= 3 {
+                if consecutiveLockCount >= 2 {
                     consecutiveLockCount = 0
                     lastTransitionDate = Date()
                     onTriggerAutoLock?()
@@ -216,7 +216,7 @@ final class ProximityEngine: ObservableObject {
     private func startPolling() {
         stopPolling()
         onRequestPollRSSI?()
-        rssiTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        rssiTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.onRequestPollRSSI?()
             }

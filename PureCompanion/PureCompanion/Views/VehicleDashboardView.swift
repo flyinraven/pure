@@ -137,6 +137,18 @@ struct VehicleDashboardView: View {
                 Spacer()
 
                 Button {
+                    coordinator.showingHealthSheet = true
+                } label: {
+                    Image(systemName: "checkmark.shield")
+                        .font(.caption.weight(.semibold))
+                        .padding(7)
+                        .background(Circle().fill(AppTheme.surfaceElevated))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Vehicle Health Check")
+
+                Button {
                     coordinator.openCockpitManually()
                 } label: {
                     HStack(spacing: 5) {
@@ -301,7 +313,7 @@ struct VehicleDashboardView: View {
 
     private var quickControlsCard: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button {
                     coordinator.toggleHeadlight()
                 } label: {
@@ -322,6 +334,27 @@ struct VehicleDashboardView: View {
                             .fill(coordinator.ble.baseParams.headLightOn && isConnected ? accent.opacity(0.16) : AppTheme.surfaceElevated)
                     )
                     .foregroundStyle(coordinator.ble.baseParams.headLightOn && isConnected ? accent : AppTheme.textPrimary)
+                }
+                .buttonStyle(.plain)
+                .disabled(!coordinator.ble.canSendControl)
+                .opacity(coordinator.ble.canSendControl ? 1.0 : 0.55)
+
+                Button {
+                    coordinator.locateScooter()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "light.beacon.max")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Locate")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(AppTheme.surfaceElevated)
+                    )
+                    .foregroundStyle(AppTheme.textPrimary)
                 }
                 .buttonStyle(.plain)
                 .disabled(!coordinator.ble.canSendControl)
@@ -431,24 +464,45 @@ struct VehicleDashboardView: View {
                         .strokeBorder(AppTheme.border, lineWidth: 1)
                 )
 
-                Button {
-                    coordinator.locationTrips.openWalkingDirectionsToParked()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "figure.walk")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Walking Directions")
-                            .font(.subheadline.weight(.semibold))
+                HStack(spacing: 10) {
+                    Button {
+                        coordinator.locationTrips.openWalkingDirectionsToParked()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "figure.walk")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Walk")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(AppTheme.surfaceElevated)
+                        )
+                        .foregroundStyle(AppTheme.textPrimary)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(AppTheme.surfaceElevated)
-                    )
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .buttonStyle(.plain)
+
+                    Button {
+                        openFindMyApp()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "location.viewfinder")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Find My")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(AppTheme.surfaceElevated)
+                        )
+                        .foregroundStyle(AppTheme.textPrimary)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             } else {
                 Button {
                     coordinator.locationTrips.requestPermissions()
@@ -538,5 +592,15 @@ struct VehicleDashboardView: View {
         let m = totalSeconds / 60
         let s = totalSeconds % 60
         return String(format: "%02d:%02d", m, s)
+    }
+
+    private func openFindMyApp() {
+        if let url = URL(string: "findmy://") {
+            UIApplication.shared.open(url) { success in
+                if !success, let fallback = URL(string: "fmip1://") {
+                    UIApplication.shared.open(fallback)
+                }
+            }
+        }
     }
 }

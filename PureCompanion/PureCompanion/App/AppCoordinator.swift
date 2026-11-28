@@ -13,6 +13,7 @@ final class AppCoordinator: ObservableObject {
     @Published var showingScannerSheet = false
     @Published var showingCalibrationSheet = false
     @Published var showingSettingsSheet = false
+    @Published var showingHealthSheet = false
 
     private var cancellables = Set<AnyCancellable>()
     private var cockpitExitTask: Task<Void, Never>?
@@ -122,6 +123,12 @@ final class AppCoordinator: ObservableObject {
         guard ble.canSendControl else { return }
         HapticsService.shared.playDetent()
         ble.setHeadlight(!ble.baseParams.headLightOn)
+    }
+
+    func locateScooter() {
+        guard ble.canSendControl else { return }
+        HapticsService.shared.playDetent()
+        ble.flashHeadlightLocate()
     }
 
     func selectRidingMode(_ mode: RidingMode) {

@@ -29,6 +29,7 @@
 		B00000010000000000000028 /* RidingCockpitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000028 /* RidingCockpitView.swift */; };
 		B00000010000000000000029 /* TripsAndDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000029 /* TripsAndDiagnosticsView.swift */; };
 		B00000010000000000000030 /* SettingsAndPinSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000030 /* SettingsAndPinSheet.swift */; };
+		B00000010000000000000031 /* VehicleHealthSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000010000000000000031 /* VehicleHealthSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -56,6 +57,7 @@
 		F00000010000000000000028 /* RidingCockpitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidingCockpitView.swift; sourceTree = "<group>"; };
 		F00000010000000000000029 /* TripsAndDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsAndDiagnosticsView.swift; sourceTree = "<group>"; };
 		F00000010000000000000030 /* SettingsAndPinSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAndPinSheet.swift; sourceTree = "<group>"; };
+		F00000010000000000000031 /* VehicleHealthSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleHealthSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -159,6 +161,7 @@
 				F00000010000000000000028 /* RidingCockpitView.swift */,
 				F00000010000000000000029 /* TripsAndDiagnosticsView.swift */,
 				F00000010000000000000030 /* SettingsAndPinSheet.swift */,
+				F00000010000000000000031 /* VehicleHealthSheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -253,6 +256,7 @@
 				B00000010000000000000028 /* RidingCockpitView.swift in Sources */,
 				B00000010000000000000029 /* TripsAndDiagnosticsView.swift in Sources */,
 				B00000010000000000000030 /* SettingsAndPinSheet.swift in Sources */,
+				B00000010000000000000031 /* VehicleHealthSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

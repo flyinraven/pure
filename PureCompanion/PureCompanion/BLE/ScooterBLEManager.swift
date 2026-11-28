@@ -310,6 +310,28 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         }
     }
 
+    func setZeroStart(_ enabled: Bool) {
+        sendControlUpdate { params in
+            params.zeroStartEnabled = enabled
+        }
+    }
+
+    func flashHeadlightLocate() {
+        guard canSendControl else { return }
+        let original = baseParams.headLightOn
+        Task { [weak self] in
+            for step in 0..<4 {
+                guard let self, self.canSendControl else { return }
+                let target = (step % 2 == 0) ? !original : original
+                self.sendControlUpdate { $0.headLightOn = target }
+                try? await Task.sleep(for: .milliseconds(240))
+            }
+            if let self, self.canSendControl, self.baseParams.headLightOn != original {
+                self.sendControlUpdate { $0.headLightOn = original }
+            }
+        }
+    }
+
     func changeScooterPIN(to newPIN: String) {
         let digits = newPIN.filter(\.isNumber)
         guard digits.count == 6 else {

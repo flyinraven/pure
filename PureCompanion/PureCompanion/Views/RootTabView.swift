@@ -43,6 +43,9 @@ struct RootTabView: View {
         .sheet(isPresented: $coordinator.showingSettingsSheet) {
             SettingsAndPinSheet(coordinator: coordinator)
         }
+        .sheet(isPresented: $coordinator.showingHealthSheet) {
+            VehicleHealthSheet(coordinator: coordinator)
+        }
         .sheet(isPresented: $coordinator.ble.needsPINPrompt) {
             PINPromptSheet(ble: coordinator.ble)
         }

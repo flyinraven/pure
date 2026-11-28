@@ -168,6 +168,12 @@ struct SettingsAndPinSheet: View {
                         set: { coordinator.ble.setImperialUnits($0) }
                     ))
                     .disabled(!coordinator.ble.canSendControl)
+
+                    Toggle("Zero-Start (No Kick Needed)", isOn: Binding(
+                        get: { coordinator.ble.baseParams.zeroStartEnabled },
+                        set: { coordinator.ble.setZeroStart($0) }
+                    ))
+                    .disabled(!coordinator.ble.canSendControl)
                 }
 
                 Section("Keychain PIN (AT+PWD)") {
