@@ -4,10 +4,10 @@ import UIKit
 
 @MainActor
 final class AppCoordinator: ObservableObject {
-    let ble = ScooterBLEManager()
-    let proximity = ProximityEngine()
-    let battery = BatteryEstimator()
-    let locationTrips = LocationAndTripManager()
+    var ble = ScooterBLEManager()
+    var proximity = ProximityEngine()
+    var battery = BatteryEstimator()
+    var locationTrips = LocationAndTripManager()
 
     @Published var isCockpitActive = false
     @Published var showingScannerSheet = false
