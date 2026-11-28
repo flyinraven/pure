@@ -176,6 +176,36 @@ struct VehicleDashboardView: View {
             )
             .frame(height: 158)
 
+            if isConnected && coordinator.battery.isLikelyCharging {
+                let target = coordinator.battery.targetChargePercent
+                let pct = coordinator.battery.truePercent
+                let progress = min(max(Double(pct) / Double(max(target, 1)), 0), 1)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label("Charging", systemImage: "bolt.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.unlockedAccent)
+                        Spacer()
+                        Text("\(pct)% / Target \(target)%")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(AppTheme.surfaceElevated)
+                            Capsule()
+                                .fill(AppTheme.unlockedAccent)
+                                .frame(width: geo.size.width * progress)
+                        }
+                    }
+                    .frame(height: 6)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AppTheme.surfaceElevated.opacity(0.7)))
+            }
+
             HStack {
                 HStack(spacing: 6) {
                     Text("ODO")

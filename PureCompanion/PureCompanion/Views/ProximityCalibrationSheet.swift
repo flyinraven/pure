@@ -61,6 +61,12 @@ struct ProximityCalibrationSheet: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AppTheme.textPrimary)
 
+                        HStack(spacing: 8) {
+                            presetPill(title: "Tight", subtitle: "1.0 / 3.0 m", unlock: 1.0, lock: 3.0)
+                            presetPill(title: "Balanced", subtitle: "1.5 / 6.0 m", unlock: 1.5, lock: 6.0)
+                            presetPill(title: "Wide", subtitle: "2.0 / 9.0 m", unlock: 2.0, lock: 9.0)
+                        }
+
                         GeometryReader { geo in
                             let width = max(1, geo.size.width)
                             let unlockM = clampedMeters(proximity.unlockDistanceMeters)
@@ -286,6 +292,37 @@ struct ProximityCalibrationSheet: View {
 
     private func formatMeters(_ meters: Double) -> String {
         String(format: "%.1f m", clampedMeters(meters))
+    }
+
+    private func presetPill(title: String, subtitle: String, unlock: Double, lock: Double) -> some View {
+        let isSelected = abs(proximity.unlockDistanceMeters - unlock) < 0.35
+            && abs(proximity.lockDistanceMeters - lock) < 0.35
+        return Button {
+            proximity.unlockDistanceMeters = unlock
+            proximity.lockDistanceMeters = lock
+            HapticsService.shared.playDetent()
+        } label: {
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                Text(subtitle)
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .opacity(0.75)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSelected ? AppTheme.unlockedAccent.opacity(0.16) : AppTheme.surfaceElevated)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(isSelected ? AppTheme.unlockedAccent.opacity(0.55) : Color.clear, lineWidth: 1)
+                    )
+            )
+            .foregroundStyle(isSelected ? AppTheme.unlockedAccent : AppTheme.textPrimary)
+        }
+        .buttonStyle(.plain)
     }
 
     private func xPosition(for meters: Double, width: CGFloat) -> CGFloat {

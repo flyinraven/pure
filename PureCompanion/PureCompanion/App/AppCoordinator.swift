@@ -4,6 +4,8 @@ import UIKit
 
 @MainActor
 final class AppCoordinator: ObservableObject {
+    static weak var shared: AppCoordinator?
+
     var ble = ScooterBLEManager()
     var proximity = ProximityEngine()
     var battery = BatteryEstimator()
@@ -20,6 +22,7 @@ final class AppCoordinator: ObservableObject {
     private var manualCockpitOverride = false
 
     init() {
+        Self.shared = self
         locationTrips.attachBatteryEstimator(battery)
         bindPipelines()
         NotificationService.shared.requestAuthorization()
@@ -50,6 +53,17 @@ final class AppCoordinator: ObservableObject {
                 batteryPercent: self.battery.truePercent
             )
             self.evaluateCockpitTransition(speedKmh: telemetry.speedKmh)
+            LiveActivityService.shared.sync(
+                scooterName: self.ble.connectedDeviceName ?? "Pure Air 6 Ultra",
+                isConnected: self.ble.connectionPhase == .ready,
+                batteryPercent: self.battery.truePercent,
+                estimatedRangeKm: self.battery.estimatedRangeKm,
+                speedKmh: telemetry.speedKmh,
+                isLocked: params.isLocked,
+                isCharging: self.battery.isLikelyCharging,
+                modeCode: params.ridingMode.shortCode,
+                targetChargePercent: self.battery.targetChargePercent
+            )
         }
 
         ble.onLockStateChanged = { [weak self] isLocked, _ in
@@ -70,6 +84,7 @@ final class AppCoordinator: ObservableObject {
                     speedKmh: self.ble.telemetry.speedKmh
                 )
                 if phase == .disconnected {
+                    LiveActivityService.shared.endAll()
                     self.battery.resetSession()
                     self.locationTrips.handleDisconnect()
                     if !self.manualCockpitOverride {
