@@ -39,6 +39,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     private let restoreIdentifier = "com.purecompanion.central"
     private let savedUUIDKey = "pure.savedPeripheralUUID"
     private let savedNameKey = "pure.savedPeripheralName"
+    private let cachedLimitsKey = "pure.cachedModeLimits"
 
     private var centralManager: CBCentralManager!
     private var activePeripheral: CBPeripheral?
@@ -81,6 +82,12 @@ final class ScooterBLEManager: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        if let cached = UserDefaults.standard.array(forKey: cachedLimitsKey) as? [Int], cached.count == 4 {
+            baseParams.limitCruise = UInt8(clamping: cached[0])
+            baseParams.limitMode1 = UInt8(clamping: cached[1])
+            baseParams.limitMode2 = UInt8(clamping: cached[2])
+            baseParams.limitMode3 = UInt8(clamping: cached[3])
+        }
         centralManager = CBCentralManager(
             delegate: self,
             queue: .main,
@@ -764,6 +771,17 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                     case .baseParams(let newParams):
                         self.baseParams = newParams
                         self.hasMonitorData2 = true
+                        if newParams.limitMode1 > 0 && newParams.limitMode2 > 0 && newParams.limitMode3 > 0 {
+                            UserDefaults.standard.set(
+                                [
+                                    Int(newParams.limitCruise),
+                                    Int(newParams.limitMode1),
+                                    Int(newParams.limitMode2),
+                                    Int(newParams.limitMode3)
+                                ],
+                                forKey: self.cachedLimitsKey
+                            )
+                        }
                         self.appendLog(
                             .rx,
                             channel: "F1F2",

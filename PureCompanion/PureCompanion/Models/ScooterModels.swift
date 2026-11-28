@@ -58,8 +58,8 @@ struct ScooterBaseParams: Equatable {
     var isLocked: Bool = false
     var limitCruise: UInt8 = 3
     var limitMode1: UInt8 = 6
-    var limitMode2: UInt8 = 10
-    var limitMode3: UInt8 = 20
+    var limitMode2: UInt8 = 15
+    var limitMode3: UInt8 = 25
     var thousandUnitsEnable: Bool = false
     var displayNameHex: String = ""
     var displayVersion: String = ""

@@ -9,6 +9,7 @@ struct LockSlideControl: View {
 
     @State private var dragOffset: CGFloat = 0
     @State private var passedMidDetent = false
+    @GestureState private var isDragging = false
 
     private let trackHeight: CGFloat = 62
     private let knobSize: CGFloat = 52
@@ -79,32 +80,29 @@ struct LockSlideControl: View {
                 }
                 .frame(width: knobSize, height: knobSize)
                 .offset(x: horizontalPadding + dragOffset)
-                .gesture(
-                    DragGesture(minimumDistance: 4)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .local)
+                        .updating($isDragging) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { value in
                             guard !isDisabled else { return }
                             let clamped = min(max(0, value.translation.width), maxTravel)
                             dragOffset = clamped
-                            if clamped > maxTravel * 0.55 && !passedMidDetent {
+                            if clamped > maxTravel * 0.50 && !passedMidDetent {
                                 passedMidDetent = true
                                 HapticsService.shared.playDetent()
-                            } else if clamped < maxTravel * 0.45 {
+                            } else if clamped < maxTravel * 0.40 {
                                 passedMidDetent = false
                             }
                         }
                         .onEnded { value in
-                            guard !isDisabled else {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                                    dragOffset = 0
-                                    passedMidDetent = false
-                                }
-                                return
-                            }
-                            let threshold = maxTravel * 0.72
-                            if dragOffset >= threshold {
+                            let threshold = maxTravel * 0.65
+                            let effectiveDrag = max(dragOffset, min(maxTravel, value.predictedEndTranslation.width))
+                            if !isDisabled && (dragOffset >= threshold || effectiveDrag >= maxTravel * 0.80) {
                                 onToggleLock(targetLocked)
                             }
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
                                 dragOffset = 0
                                 passedMidDetent = false
                             }
@@ -112,6 +110,22 @@ struct LockSlideControl: View {
                 )
             }
             .contentShape(RoundedRectangle(cornerRadius: trackHeight / 2, style: .continuous))
+            .onChange(of: isDragging) { _, dragging in
+                if !dragging && dragOffset != 0 {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                        dragOffset = 0
+                        passedMidDetent = false
+                    }
+                }
+            }
+            .onChange(of: isLocked) { _, _ in
+                dragOffset = 0
+                passedMidDetent = false
+            }
+            .onChange(of: isConnected) { _, _ in
+                dragOffset = 0
+                passedMidDetent = false
+            }
             .onLongPressGesture(minimumDuration: 0.55) {
                 guard !isDisabled else { return }
                 onToggleLock(targetLocked)
