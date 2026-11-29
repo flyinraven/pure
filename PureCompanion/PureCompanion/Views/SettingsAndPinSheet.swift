@@ -174,6 +174,16 @@ struct SettingsAndPinSheet: View {
                         set: { coordinator.ble.setZeroStart($0) }
                     ))
                     .disabled(!coordinator.ble.canSendControl)
+
+                    Picker("Auto-Off Timer", selection: Binding(
+                        get: { coordinator.ble.autoShutdownMinutes },
+                        set: { coordinator.ble.setAutoShutdown(minutes: $0) }
+                    )) {
+                        ForEach([2, 3, 5, 8, 10, 15, 20, 30], id: \.self) { mins in
+                            Text("\(mins) min").tag(mins)
+                        }
+                    }
+                    .disabled(!coordinator.ble.canSendControl)
                 }
 
                 Section("Keychain PIN (AT+PWD)") {

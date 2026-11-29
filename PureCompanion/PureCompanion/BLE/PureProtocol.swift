@@ -98,27 +98,41 @@ enum PureProtocol {
         return Data([PureProtocolConstants.headTran, cmd, inv, 0x00, 0x00, 0x00, 0x00, PureProtocolConstants.endTran])
     }
 
+    /// Builds a 15-byte `CMD_RW_PARAMETER` (0x17) single-register write packet
+    /// (`BleCore.sendCommand(address, value)`).
+    static func makeWriteParameterPacket(address: UInt16, value: UInt16) -> Data {
+        var frame: [UInt8] = [
+            0x01,
+            0x17,
+            UInt8((address >> 8) & 0xFF),
+            UInt8(address & 0xFF),
+            0x00, 0x01,
+            UInt8((address >> 8) & 0xFF),
+            UInt8(address & 0xFF),
+            0x00, 0x01,
+            0x02,
+            UInt8((value >> 8) & 0xFF),
+            UInt8(value & 0xFF)
+        ]
+        let crc = CRC16.modbus(frame)
+        frame.append(UInt8(crc & 0xFF))
+        frame.append(UInt8((crc >> 8) & 0xFF))
+        return Data(frame)
+    }
+
     /// Builds the 15-byte `CMD_RW_PARAMETER` (0x17) register-0 write packet used by
     /// `BleCore.sendCommand(0, ...)` to lock (`bit 11 = 0`) or unlock (`bit 11 = 1`) `ZYD_0335280`.
     static func makeLockRegisterPacket(currentStatusRegister: UInt16, locked: Bool) -> Data {
         let updated: UInt16 = locked
             ? (currentStatusRegister & ~0x0800)
             : (currentStatusRegister | 0x0800)
-        var frame: [UInt8] = [
-            0x01,
-            0x17,
-            0x00, 0x00,
-            0x00, 0x01,
-            0x00, 0x00,
-            0x00, 0x01,
-            0x02,
-            UInt8((updated >> 8) & 0xFF),
-            UInt8(updated & 0xFF)
-        ]
-        let crc = CRC16.modbus(frame)
-        frame.append(UInt8(crc & 0xFF))
-        frame.append(UInt8((crc >> 8) & 0xFF))
-        return Data(frame)
+        return makeWriteParameterPacket(address: 0, value: updated)
+    }
+
+    /// Builds the 15-byte register-52 (`0x0034`) write packet for scooter auto-shutdown time (2...30 minutes).
+    static func makeAutoShutdownPacket(minutes: Int) -> Data {
+        let clamped = min(max(minutes, 2), 30)
+        return makeWriteParameterPacket(address: 52, value: UInt16(clamped))
     }
 
     /// 4-byte keep-alive packet sent 3x at startup and every 5th monitor frame:

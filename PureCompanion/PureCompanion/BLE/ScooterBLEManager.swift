@@ -30,6 +30,10 @@ final class ScooterBLEManager: NSObject, ObservableObject {
 
     @Published var needsPINPrompt = false
     @Published var pinPromptMessage: String?
+    @Published var autoShutdownMinutes: Int = {
+        let stored = UserDefaults.standard.integer(forKey: "pure.autoShutdownMinutes")
+        return stored >= 2 && stored <= 30 ? stored : 8
+    }()
 
     var onRSSIReading: ((Int) -> Void)?
     var onTelemetryUpdate: ((ScooterTelemetry, ScooterBaseParams) -> Void)?
@@ -316,6 +320,57 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     func setZeroStart(_ enabled: Bool) {
         sendControlUpdate { params in
             params.zeroStartEnabled = enabled
+        }
+    }
+
+    func setAutoShutdown(minutes: Int) {
+        let clamped = min(max(minutes, 2), 30)
+        autoShutdownMinutes = clamped
+        UserDefaults.standard.set(clamped, forKey: "pure.autoShutdownMinutes")
+
+        guard canSendControl,
+              let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let dataTX else {
+            appendLog(.sys, channel: "CTRL", summary: "Auto-Off saved (\(clamped) min); connect scooter to apply", payload: "")
+            return
+        }
+
+        controlResendTask?.cancel()
+        isWritingControl = true
+
+        let startTran = PureProtocol.makeStartTranPacket()
+        let shutdownPacket = PureProtocol.makeAutoShutdownPacket(minutes: clamped)
+        let stopTran = PureProtocol.makeStopTranPacket()
+
+        controlResendTask = Task { [weak self] in
+            guard let self else { return }
+            let wt = self.preferredDataWriteType(for: dataTX)
+            peripheral.writeValue(startTran, for: dataTX, type: wt)
+            self.appendLog(.tx, channel: "F1F1", summary: "sendTran (auto-off \(clamped)m)", payload: startTran.hexString)
+            try? await Task.sleep(for: .milliseconds(150))
+
+            guard !Task.isCancelled,
+                  let p = self.activePeripheral, p.state == .connected,
+                  let tx = self.dataTX else {
+                self.isWritingControl = false
+                return
+            }
+            let pWT = self.preferredDataWriteType(for: tx)
+            p.writeValue(shutdownPacket, for: tx, type: pWT)
+            self.appendLog(.tx, channel: "F1F1", summary: "Auto-Off \(clamped) min (Reg 52)", payload: shutdownPacket.hexString)
+            try? await Task.sleep(for: .milliseconds(250))
+
+            for i in 1...3 {
+                guard !Task.isCancelled,
+                      let p = self.activePeripheral, p.state == .connected,
+                      let tx = self.dataTX else { break }
+                p.writeValue(stopTran, for: tx, type: self.preferredDataWriteType(for: tx))
+                self.appendLog(.tx, channel: "F1F1", summary: "sendStopTran (\(i)/3)", payload: stopTran.hexString)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            self.isWritingControl = false
         }
     }
 
