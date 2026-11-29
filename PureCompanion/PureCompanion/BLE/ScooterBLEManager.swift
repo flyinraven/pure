@@ -67,6 +67,7 @@ final class ScooterBLEManager: NSObject, ObservableObject {
     private var hasSentInitialHandshake = false
     private var userInitiatedDisconnect = false
     private var keepPendingReconnect = false
+    var isAppInForeground = true
 
     var canSendControl: Bool {
         connectionPhase == .ready && hasMonitorData1 && hasMonitorData2
@@ -273,13 +274,15 @@ final class ScooterBLEManager: NSObject, ObservableObject {
                 try? await Task.sleep(for: .milliseconds(50))
             }
 
-            for i in 1...3 {
-                guard !Task.isCancelled,
-                      let p = self.activePeripheral, p.state == .connected,
-                      let tx = self.dataTX else { break }
-                p.writeValue(keepAlive, for: tx, type: self.preferredDataWriteType(for: tx))
-                self.appendLog(.tx, channel: "F1F1", summary: "sendKeep (\(i)/3)", payload: keepAlive.hexString)
-                try? await Task.sleep(for: .milliseconds(50))
+            if !locked {
+                for i in 1...3 {
+                    guard !Task.isCancelled,
+                          let p = self.activePeripheral, p.state == .connected,
+                          let tx = self.dataTX else { break }
+                    p.writeValue(keepAlive, for: tx, type: self.preferredDataWriteType(for: tx))
+                    self.appendLog(.tx, channel: "F1F1", summary: "sendKeep (\(i)/3)", payload: keepAlive.hexString)
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
             }
 
             self.isWritingControl = false
@@ -873,7 +876,8 @@ extension ScooterBLEManager: CBPeripheralDelegate {
                 let frames = self.streamBuffer.append(value)
                 for frame in frames {
                     self.idleFrameCounter += 1
-                    if self.connectionPhase == .ready && !self.isWritingControl && self.idleFrameCounter >= 5 {
+                    // Match BleCore.app_onPauseCancelsHeartbeat(): pause A5 02 FD 5A keep-alive when locked or backgrounded so scooter auto-shutdown works.
+                    if self.connectionPhase == .ready && !self.isWritingControl && !self.baseParams.isLocked && self.isAppInForeground && self.idleFrameCounter >= 5 {
                         self.idleFrameCounter = 0
                         self.sendPeriodicKeepAlive()
                     }
