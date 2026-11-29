@@ -374,6 +374,64 @@ final class ScooterBLEManager: NSObject, ObservableObject {
         }
     }
 
+    /// One-tap overnight/home battery saver: ensures Reg 52 = 2 min, unlocks Reg 0 (so firmware
+    /// auto-shutdown runs), exits transparent mode without sendKeep, and cleanly disconnects.
+    func prepareOvernightAutoOff() {
+        guard canSendControl,
+              let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let dataTX else {
+            return
+        }
+
+        controlResendTask?.cancel()
+        optimisticLockValue = false
+        optimisticLockHoldUntil = Date().addingTimeInterval(2.0)
+        lastKnownLocked = false
+        baseParams.isLocked = false
+        autoShutdownMinutes = 2
+        UserDefaults.standard.set(2, forKey: "pure.autoShutdownMinutes")
+        isWritingControl = true
+
+        let baseReg0: UInt16 = telemetry.statusRegister != 0 ? telemetry.statusRegister : 0x0C02
+        let startTran = PureProtocol.makeStartTranPacket()
+        let shutdownPacket = PureProtocol.makeAutoShutdownPacket(minutes: 2)
+        let unlockPacket = PureProtocol.makeLockRegisterPacket(currentStatusRegister: baseReg0, locked: false)
+        let stopTran = PureProtocol.makeStopTranPacket()
+
+        controlResendTask = Task { [weak self] in
+            guard let self else { return }
+            let wt = self.preferredDataWriteType(for: dataTX)
+            peripheral.writeValue(startTran, for: dataTX, type: wt)
+            self.appendLog(.tx, channel: "F1F1", summary: "sendTran (overnight auto-off)", payload: startTran.hexString)
+            try? await Task.sleep(for: .milliseconds(150))
+
+            if !Task.isCancelled, let p = self.activePeripheral, p.state == .connected, let tx = self.dataTX {
+                p.writeValue(shutdownPacket, for: tx, type: self.preferredDataWriteType(for: tx))
+                self.appendLog(.tx, channel: "F1F1", summary: "Auto-Off 2 min (Reg 52)", payload: shutdownPacket.hexString)
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+
+            if !Task.isCancelled, let p = self.activePeripheral, p.state == .connected, let tx = self.dataTX {
+                p.writeValue(unlockPacket, for: tx, type: self.preferredDataWriteType(for: tx))
+                self.appendLog(.tx, channel: "F1F1", summary: "Reg0 UNLOCK (for auto-off)", payload: unlockPacket.hexString)
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+
+            for i in 1...3 {
+                guard !Task.isCancelled,
+                      let p = self.activePeripheral, p.state == .connected,
+                      let tx = self.dataTX else { break }
+                p.writeValue(stopTran, for: tx, type: self.preferredDataWriteType(for: tx))
+                self.appendLog(.tx, channel: "F1F1", summary: "sendStopTran (\(i)/3)", payload: stopTran.hexString)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            self.isWritingControl = false
+            self.disconnect(manual: true)
+        }
+    }
+
     func flashHeadlightLocate() {
         guard canSendControl else { return }
         let original = baseParams.headLightOn

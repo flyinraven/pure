@@ -146,6 +146,14 @@ final class AppCoordinator: ObservableObject {
         ble.flashHeadlightLocate()
     }
 
+    func triggerOvernightAutoOff() {
+        guard ble.canSendControl else { return }
+        proximity.pauseAutoLock(minutes: 15)
+        HapticsService.shared.playUnlockPattern()
+        LiveActivityService.shared.endAll()
+        ble.prepareOvernightAutoOff()
+    }
+
     func selectRidingMode(_ mode: RidingMode) {
         guard ble.canSendControl else { return }
         HapticsService.shared.playModeSwitch()

@@ -238,46 +238,66 @@ struct VehicleDashboardView: View {
     // MARK: - Pause Auto-Lock (15 min) Pill
 
     private var pauseAutoLockPill: some View {
-        Button {
-            coordinator.togglePauseAutoLock()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: coordinator.proximity.isPaused ? "pause.circle.fill" : "timer")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(coordinator.proximity.isPaused ? AppTheme.lockedAccent : AppTheme.textSecondary)
+        HStack(spacing: 10) {
+            Button {
+                coordinator.togglePauseAutoLock()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: coordinator.proximity.isPaused ? "pause.circle.fill" : "timer")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(coordinator.proximity.isPaused ? AppTheme.lockedAccent : AppTheme.textSecondary)
 
-                if coordinator.proximity.isPaused {
-                    Text("Auto-Lock Paused · \(formattedDuration(coordinator.proximity.pauseRemainingSeconds))")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(AppTheme.lockedAccent)
-                } else {
-                    Text("Pause Auto-Lock (15 min)")
-                        .font(.subheadline.weight(.medium))
+                    if coordinator.proximity.isPaused {
+                        Text("Paused · \(formattedDuration(coordinator.proximity.pauseRemainingSeconds))")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.lockedAccent)
+                    } else {
+                        Text("Pause Auto-Lock")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(
+                    Capsule()
+                        .fill(AppTheme.surface)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    coordinator.proximity.isPaused ? AppTheme.lockedAccent.opacity(0.45) : AppTheme.border,
+                                    lineWidth: 1
+                                )
+                        )
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                coordinator.triggerOvernightAutoOff()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "power")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.textSecondary)
+                    Text("Auto-Off (2m)")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.textPrimary)
                 }
-
-                Spacer()
-
-                Text(coordinator.proximity.isPaused ? "Resume" : "Quick Stop")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.textSecondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(
+                    Capsule()
+                        .fill(AppTheme.surface)
+                        .overlay(Capsule().strokeBorder(AppTheme.border, lineWidth: 1))
+                )
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(
-                Capsule()
-                    .fill(AppTheme.surface)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                coordinator.proximity.isPaused ? AppTheme.lockedAccent.opacity(0.45) : AppTheme.border,
-                                lineWidth: 1
-                            )
-                    )
-            )
+            .buttonStyle(.plain)
+            .disabled(!coordinator.ble.canSendControl)
+            .opacity(coordinator.ble.canSendControl ? 1.0 : 0.5)
         }
-        .buttonStyle(.plain)
     }
 
     // MARK: - 3 Clean Metric Pills (Est. Range, Battery %, Proximity Zone)
