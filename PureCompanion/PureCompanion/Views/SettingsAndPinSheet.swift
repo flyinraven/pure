@@ -169,10 +169,13 @@ struct SettingsAndPinSheet: View {
                     ))
                     .disabled(!coordinator.ble.canSendControl)
 
-                    Toggle("Zero-Start (No Kick Needed)", isOn: Binding(
+                    Picker("Throttle Start", selection: Binding(
                         get: { coordinator.ble.baseParams.zeroStartEnabled },
                         set: { coordinator.ble.setZeroStart($0) }
-                    ))
+                    )) {
+                        Text("Kick-to-Start").tag(false)
+                        Text("0 km/h (Zero-Start)").tag(true)
+                    }
                     .disabled(!coordinator.ble.canSendControl)
 
                     Picker("Auto-Off Timer", selection: Binding(
